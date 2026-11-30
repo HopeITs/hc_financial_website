@@ -35,7 +35,7 @@ return [
         'entries' => ['vouchers', 'journal', 'multi', 'approval', 'single', 'receipt'],
         // The reports' own page, in three parts (ReportsHome), then each report.
         // The donor's financial reports by period (finance request of 2026-11-26) come after the expenses report.
-        'reports' => ['reports', 'tb', 'statements', 'statement', 'rexp', 'rdonorfin','rrev', 'rfixed', 'rattach', 'recon', 'uncomp', 'xreserve', 'rcash', 'advances', 'mapprovals'],
+        'reports' => ['reports', 'rbalances', 'tb', 'statements', 'statement','rexp', 'rdonorfin','rrev', 'rfixed', 'rattach', 'recon', 'uncomp', 'xreserve', 'rcash', 'advances', 'mapprovals'],
         'chart' => ['chart'],
         // The cities are kept here too (finance request of 2026-11-30), beside the currencies.
         'settings' => ['users', 'currency', 'cities', 'opening', 'auditlog', 'employees', 'log'],
@@ -78,6 +78,7 @@ return [
         'transfers' => 'treasury/transfers',
         'currency' => 'treasury/currencies',
 
+        'rbalances' => 'reports/balances',
         'rexp' => 'reports/expenses',
         'rdonorfin' => 'reports/donor-financial',
         'rcash' => 'reports/cash-balances',
