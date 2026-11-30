@@ -62,6 +62,7 @@
                                 </td>
                                 <td class="min-w-56">
                                     <x-ui.form-select bare wire:model.live="rows.{{ $n }}.project" :label="__('operations.owner').' '.($n + 1)" :placeholder="__('ledger.opening.pick_owner')" data-test="row-project-{{ $n }}">
+                                        <option value="">{{ __('ledger.opening.no_owner') }}</option>
                                         @foreach ($projects as $option)
                                             <option value="{{ $option->code }}">{{ $option->code }} · {{ $option->name }}</option>
                                         @endforeach

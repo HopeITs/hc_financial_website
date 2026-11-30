@@ -88,7 +88,9 @@ class OpeningBalances
 
                 continue;
             }
-            if ($project === null) {
+            // A cash, bank or transfer account needs no owner (finance request of 2026-11-30): its net assets go to the
+            // city's general account. An account whose lines carry a project still needs one.
+            if ($project === null && (trim($row['project'] ?? '') !== '' || in_array('Project', (array) $account->required_tags, true))) {
                 $problems[] = __('ledger.opening.bad_project', ['line' => $n]);
 
                 continue;
@@ -121,7 +123,20 @@ class OpeningBalances
             $lines[] = $this->line($account->code, $currency, $debit, $abs, $rate, $usd, $project, $city, $row);
 
             $signed = $debit ? $usd : bcsub('0', $usd, 2);
-            $nets[$project->code] = bcadd($nets[$project->code] ?? '0.00', $signed, 2);
+            $owner = $project?->code ?? '';
+            $nets[$owner] = bcadd($nets[$owner] ?? '0.00', $signed, 2);
+        }
+
+        // The lines with no owner give their net assets to the city's general account.
+        if (isset($nets[''])) {
+            $general = $this->generalAccount($city);
+            if ($general === null) {
+                $problems[] = __('ledger.opening.no_general_account', ['city' => $city]);
+            } else {
+                $projects->put($general->code, $general);
+                $nets[$general->code] = bcadd($nets[$general->code] ?? '0.00', $nets[''], 2);
+            }
+            unset($nets['']);
         }
 
         if ($problems !== []) {
@@ -156,6 +171,13 @@ class OpeningBalances
         );
 
         return new BuiltOpening($draft, [], $netAssets);
+    }
+
+    /** The general account that owns a city's money: the city's own, or else the one general account of no city. */
+    public function generalAccount(string $city): ?GlProject
+    {
+        return GlProject::query()->where('is_general_account', true)->where('city', $city)->orderBy('code')->first()
+            ?? GlProject::query()->where('is_general_account', true)->where(fn ($query) => $query->whereNull('city')->orWhere('city', ''))->orderBy('code')->first();
     }
 
     /** The city's opening voucher, pending or approved, when there is one: a city opens once. */

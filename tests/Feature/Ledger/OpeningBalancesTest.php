@@ -90,11 +90,34 @@ it('refuses an opening whose net assets would land on 3901', function () {
         ->and($built->problems)->toBe([__('ledger.opening.suspense_not_zero', ['amount' => '50.00'])]);
 });
 
+it('opens cash, bank and transfer accounts with no project, their net assets going to the city\'s general account', function () {
+    $built = app(OpeningBalances::class)->build('Aleppo', '2026-01-01', [
+        ['account' => '1111', 'project' => '', 'amount' => '3000'],
+        ['account' => '1171', 'project' => '', 'amount' => '2000'],
+        ['account' => '1161', 'project' => '', 'amount' => '500', 'contact' => 'Transfer office'],
+    ], 7);
+
+    expect($built->problems)->toBe([])
+        ->and(app(PostVoucher::class)->check($built->draft))->toBe([])
+        ->and(collect($built->draft->lines)->filter(fn ($line) => $line->accountCode === '1111')->sole()->projectCode)->toBeNull();
+
+    $netLines = collect($built->draft->lines)->filter(fn ($line) => str_starts_with($line->accountCode, '3'))
+        ->map(fn ($line) => [$line->accountCode, $line->projectCode, $line->creditUsd])->values()->all();
+    expect($netLines)->toBe([['3101', 'GEN-ALP-SYP', '5500.00']]);
+});
+
+it('refuses lines with no project when there is no general account to hold their net assets', function () {
+    DB::table('gl_projects')->where('is_general_account', true)->delete();
+
+    expect(app(OpeningBalances::class)->build('Aleppo', '2026-01-01', [['account' => '1111', 'project' => '', 'amount' => '3000']], 7)->problems)
+        ->toBe([__('ledger.opening.no_general_account', ['city' => 'Aleppo'])]);
+});
+
 it('says what is wrong with a line', function () {
     $built = app(OpeningBalances::class)->build('Aleppo', '2026-01-01', [
         ['account' => '1112', 'project' => 'GEN-ALP-SYP', 'amount' => '1000', 'rate' => ''],
         ['account' => '5501', 'project' => 'F2F', 'amount' => '10'],
-        ['account' => '1111', 'project' => '', 'amount' => '10'],
+        ['account' => '2101', 'project' => '', 'amount' => '10'],
         ['account' => '1111', 'project' => 'F2F', 'amount' => '0'],
     ], 7);
 
