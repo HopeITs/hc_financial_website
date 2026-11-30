@@ -68,7 +68,7 @@ return [
             $screens(['payroll'], ['view', 'edit', 'approve']),
             $screens(['currency'], $prepare),
             // The cities (2026-11-30): kept by the finance team; one nothing links can be deleted.
-            $screens(['cities'], [...$prepare, 'delete']),
+            $screens(['cities', 'programs'], [...$prepare, 'delete']),
             $screens($monthEnd, ['view', 'edit', 'approve']),
             $screens(['rdonorfin'], ['view', 'edit']),
             // The fixed assets (2026-11-28): the Financial Manager books the month's depreciation, write-offs and sales.
@@ -85,7 +85,7 @@ return [
             $screens(['mytill'], $view),
             // The fixed assets (2026-11-28): the accountant registers, moves, counts and books them.
             $screens(['assets'], $prepare),
-            $screens(['cities'], [...$prepare, 'delete']),
+            $screens(['cities', 'programs'], [...$prepare, 'delete']),
             // The reasons of over- and under-spending in the donor's financial report (2026-11-26).
             $screens(['rdonorfin'], ['view', 'edit']),
             $screens($monthEnd, ['view', 'edit']),
