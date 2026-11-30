@@ -44,6 +44,38 @@
                         <tbody>
                             @forelse ($section['lines'] as $line)
                                 @php($lineSpent = $spent[$line->key] ?? '0.00')
+                                @if ($canChange && $editKey === $line->key)
+                                    {{-- Changing a line (finance request of 2026-11-30): a used line keeps its project, name and account. --}}
+                                    <tr wire:key="edit-{{ md5($line->key) }}" data-test="edit-line-row">
+                                        <td colspan="6">
+                                            <div class="grid gap-3 py-2 sm:grid-cols-2 lg:grid-cols-6">
+                                                <x-ui.form-select wire:model="edit.project" :label="__('contracts.project')" :disabled="$used[$line->key] ?? false" data-test="edit-project">
+                                                    @foreach ($sections as $other)
+                                                        <option value="{{ $other['share']->project_code }}">{{ $other['share']->project_code }} — {{ $other['share']->project?->name }}</option>
+                                                    @endforeach
+                                                </x-ui.form-select>
+                                                <div class="lg:col-span-2"><x-ui.form-input wire:model="edit.name" :label="__('contracts.budget_line')" maxlength="200" :disabled="$used[$line->key] ?? false" data-test="edit-name" /></div>
+                                                <x-ui.form-select wire:model="edit.account" :label="__('contracts.budget_account')" searchable :disabled="$used[$line->key] ?? false" data-test="edit-account">
+                                                    @foreach ($accounts as $code => $label)
+                                                        <option value="{{ $code }}">{{ $label }}</option>
+                                                    @endforeach
+                                                </x-ui.form-select>
+                                                <x-ui.form-input wire:model="edit.amount" type="number" step="0.01" min="0" dir="ltr" :label="__('contracts.budget_amount').' ('.$contract->currency.')'" data-test="edit-amount" />
+                                                @if ($hasCategories)
+                                                    <x-ui.form-input wire:model="edit.category" :label="__('contracts.budget_category')" maxlength="200" />
+                                                @endif
+                                            </div>
+                                            @if ($used[$line->key] ?? false)
+                                                <p class="text-xs text-secondary-medium dark:text-ink-muted">{{ __('contracts.budget_line_used_hint') }}</p>
+                                            @endif
+                                            <div class="flex gap-2 pb-2">
+                                                <x-ui.button size="sm" tone="primary" icon="check" wire:click="saveLine" data-test="save-line">{{ __('contracts.save') }}</x-ui.button>
+                                                <x-ui.button size="sm" tone="ghost" wire:click="cancelEdit">{{ __('contracts.cancel') }}</x-ui.button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    @continue
+                                @endif
                                 <tr wire:key="line-{{ md5($line->key) }}">
                                     <td>
                                         {{ $line->name }}
@@ -62,7 +94,10 @@
                                     <td class="fin-num"><x-money :amount="bcsub((string) $line->budget, $lineSpent, 2)" /></td>
                                     <td>
                                         @if ($canChange)
-                                            <x-ui.button size="sm" tone="ghost" icon="trash" wire:click="removeLine(@js($line->key))" wire:confirm="{{ __('contracts.remove_confirm') }}" :aria-label="__('contracts.remove')" />
+                                            <span class="inline-flex whitespace-nowrap">
+                                                <x-ui.button size="sm" tone="ghost" icon="pencil-square" wire:click="editLine({{ \Illuminate\Support\Js::from($line->key) }})" :aria-label="__('contracts.budget_line_edit')" data-test="edit-line-{{ $line->key }}" />
+                                                <x-ui.button size="sm" tone="ghost" icon="trash" wire:click="removeLine({{ \Illuminate\Support\Js::from($line->key) }})" wire:confirm="{{ __('contracts.remove_confirm') }}" :aria-label="__('contracts.remove')" />
+                                            </span>
                                         @endif
                                     </td>
                                 </tr>
@@ -114,9 +149,12 @@
 
             @if ($importRows === [])
                 <form wire:submit="readBudgetFile" class="flex flex-col gap-3 border-t border-secondary-soft p-4 dark:border-line" data-test="budget-import-form">
-                    <div>
-                        <h3 class="text-sm font-semibold text-secondary-dark dark:text-ink">{{ __('contracts.import_title') }}</h3>
-                        <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('contracts.import_hint') }}</p>
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-semibold text-secondary-dark dark:text-ink">{{ __('contracts.import_title') }}</h3>
+                            <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('contracts.import_hint') }}</p>
+                        </div>
+                        <x-ui.button size="sm" icon="arrow-down-tray" wire:click="budgetTemplate" data-test="budget-template">{{ __('contracts.budget_template') }}</x-ui.button>
                     </div>
                     <div class="flex flex-wrap items-end gap-3">
                         <x-ui.form-select wire:model="importProject" :label="__('contracts.project')" :placeholder="__('contracts.choose')" required class="min-w-48" data-test="import-project">
@@ -135,7 +173,14 @@
             @else
                 <div class="flex flex-col gap-3 border-t border-secondary-soft p-4 dark:border-line" data-test="budget-import-preview">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h3 class="text-sm font-semibold text-secondary-dark dark:text-ink">{{ __('contracts.import_preview', ['project' => $importProject]) }}</h3>
+                        {{-- The project the lines go to can still change before they are added (finance request of 2026-11-30). --}}
+                        <div class="w-72">
+                            <x-ui.form-select wire:model.live="importProject" :label="__('contracts.import_to_project')" data-test="preview-project">
+                                @foreach ($sections as $section)
+                                    <option value="{{ $section['share']->project_code }}">{{ $section['share']->project_code }} — {{ $section['share']->project?->name }}</option>
+                                @endforeach
+                            </x-ui.form-select>
+                        </div>
                         <span class="inline-flex flex-wrap items-center gap-2 text-sm">
                             <span>{{ __('contracts.import_total') }}: <x-money :amount="$importTotal" :currency="$contract->currency" /> / <x-money :amount="$importShare" /></span>
                             @if ($importMatches)
@@ -217,55 +262,14 @@
         @endif
     </x-ui.panel>
 
-    <x-ui.panel :title="__('contracts.history_title')" :subtitle="__('contracts.history_hint')" :count="$history->count()" data-test="budget-history">
-        <div class="fin-table-wrap">
-            <table class="fin-table">
-                <thead>
-                    <tr>
-                        <th>{{ __('contracts.history_when') }}</th>
-                        <th>{{ __('contracts.history_who') }}</th>
-                        <th>{{ __('contracts.history_what') }}</th>
-                        <th>{{ __('contracts.project') }}</th>
-                        <th>{{ __('contracts.budget_line') }}</th>
-                        <th class="fin-num">{{ __('contracts.budget_amount') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($history as $entry)
-                        <tr wire:key="history-{{ $entry->id }}">
-                            <td dir="ltr">{{ $entry->created_at?->format('d/m/Y H:i') }}</td>
-                            <td>{{ $historyPeople[$entry->changed_by] ?? '#'.$entry->changed_by }}</td>
-                            <td>
-                                {{ __('contracts.audit_actions.'.$entry->action) }}
-                                @if (($entry->details['source'] ?? null) === 'excel')
-                                    <span class="text-xs text-secondary-medium dark:text-ink-muted">({{ __('contracts.history_from_excel') }})</span>
-                                @endif
-                                @if ($entry->after_approval)
-                                    <flux:badge size="sm" color="amber">{{ __('contracts.history_after_approval') }}</flux:badge>
-                                @endif
-                            </td>
-                            <td dir="ltr">{{ $entry->project_code }}</td>
-                            <td>
-                                @if ($entry->action === \App\Models\ContractAudit::BUDGET_IMPORTED)
-                                    {{ trans_choice('contracts.history_imported_lines', (int) ($entry->details['lines'] ?? 0), ['count' => (int) ($entry->details['lines'] ?? 0)]) }}
-                                @else
-                                    {{ $entry->details['name'] ?? '' }}
-                                    @if (($entry->details['account'] ?? '') !== '')
-                                        <span class="text-xs text-secondary-medium dark:text-ink-muted" dir="ltr">({{ $entry->details['account'] }})</span>
-                                    @endif
-                                @endif
-                            </td>
-                            <td class="fin-num">
-                                @if (isset($entry->details['amount']) || isset($entry->details['total']))
-                                    <x-money :amount="$entry->details['amount'] ?? $entry->details['total']" :currency="$entry->details['currency'] ?? null" />
-                                @endif
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="6" class="fin-empty">{{ __('contracts.history_empty') }}</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </x-ui.panel>
+    {{-- The budget's changes have their own tab (finance request of 2026-11-30); here, only a link to it. --}}
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-secondary-soft px-4 py-2 text-sm dark:border-line" data-test="budget-history">
+        <span class="text-secondary-medium dark:text-ink-muted">
+            {{ trans_choice('contracts.history_count', $changeCount, ['count' => $changeCount]) }}
+            @if ($lastChange)
+                · {{ __('contracts.history_last', ['what' => __('contracts.audit_actions.'.$lastChange->action), 'when' => $lastChange->created_at?->format('d/m/Y')]) }}
+            @endif
+        </span>
+        <x-ui.button size="sm" tone="ghost" icon="clock" :href="route('funding.agreements.show', ['contract' => $contract->id, 'tab' => 'changes'])" wire:navigate data-test="open-history">{{ __('contracts.history_open') }}</x-ui.button>
+    </div>
 </div>

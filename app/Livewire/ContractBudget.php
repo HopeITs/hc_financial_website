@@ -15,6 +15,8 @@ use App\Services\Contracts\BudgetSheetReader;
 use App\Services\Contracts\ContractActuals;
 use App\Services\Contracts\ContractAuditTrail;
 use App\Services\Contracts\ContractBudgets;
+use App\Services\Contracts\ContractException;
+use App\Services\Excel\ExcelSheet;
 use App\Services\Projects\ProjectAccess;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -25,6 +27,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 /**
@@ -66,6 +69,12 @@ class ContractBudget extends Component
 
     /** @var list<string> */
     public array $problems = [];
+
+    /** The key of the budget line being changed, or '' (finance request of 2026-11-30). */
+    public string $editKey = '';
+
+    /** @var array{project: string, name: string, account: string, amount: string, category: string} */
+    public array $edit = ['project' => '', 'name' => '', 'account' => '', 'amount' => '', 'category' => ''];
 
     public function mount(int $contractId, ProjectAccess $access): void
     {
@@ -227,6 +236,84 @@ class ContractBudget extends Component
         $this->say(__('contracts.budget_category_saved'));
     }
 
+    /** Opens a line to change it: its amount and category always; its name, account and project while it is unused. */
+    public function editLine(string $key): void
+    {
+        $contract = $this->changeableContract();
+        $line = GlBudgetLine::query()->whereKey($key)->whereIn('project_code', $contract->projects()->pluck('project_code'))->firstOrFail();
+        $this->resetValidation();
+        $this->editKey = $line->key;
+        $this->edit = [
+            'project' => $line->project_code, 'name' => $line->name, 'account' => $line->account_code,
+            'amount' => (string) $line->budget, 'category' => (string) ($line->category ?? ''),
+        ];
+    }
+
+    public function cancelEdit(): void
+    {
+        $this->editKey = '';
+        $this->resetValidation();
+    }
+
+    public function saveLine(ContractBudgets $budgets): void
+    {
+        $contract = $this->changeableContract();
+        $line = GlBudgetLine::query()->whereKey($this->editKey)->whereIn('project_code', $contract->projects()->pluck('project_code'))->firstOrFail();
+        $this->edit['name'] = trim($this->edit['name']);
+
+        $data = $this->validate([
+            'edit.project' => ['required', Rule::in($contract->projects()->pluck('project_code')->all())],
+            'edit.name' => ['required', 'string', 'max:200', 'not_regex:/\|/'],
+            'edit.account' => ['required', Rule::in(array_map('strval', array_keys($this->accounts())))],
+            'edit.amount' => ['required', 'numeric', 'gt:0', 'max:9999999999999'],
+            'edit.category' => ['nullable', 'string', 'max:200'],
+        ], [], [
+            'edit.project' => __('contracts.project'), 'edit.name' => __('contracts.budget_line'),
+            'edit.account' => __('contracts.budget_account'), 'edit.amount' => __('contracts.budget_amount'),
+        ])['edit'];
+
+        try {
+            $budgets->change($contract, $line, [
+                'project' => $data['project'], 'name' => $data['name'], 'account' => (string) $data['account'],
+                'amount' => (string) $data['amount'], 'category' => (string) ($data['category'] ?? ''),
+            ], $this->user());
+        } catch (ContractException $refused) {
+            $this->problems = $refused->problems;
+            $this->notice = null;
+
+            return;
+        }
+
+        $this->editKey = '';
+        $this->say(__('contracts.budget_line_changed'));
+        $this->dispatch('budget-changed');
+    }
+
+    /**
+     * An empty budget in the layout the import reads (finance request of 2026-11-30): category, line, type, units,
+     * unit cost and total in the agreement's currency, with two example lines.
+     */
+    public function budgetTemplate(ExcelSheet $sheet): StreamedResponse
+    {
+        Gate::authorize('screen', ['contracts', 'view']);
+        $currency = $this->contract()->currency;
+
+        $path = $sheet->write([
+            'Budget' => [
+                'headings' => ['Category (التصنيف)', 'Budget line (البند)', 'Type (النوع)', 'Units (العدد)', 'Unit cost (سعر الوحدة)', 'Total '.$currency.' (الإجمالي)'],
+                'rows' => [
+                    ['Staff', 'Project coordinator', 'Salaries', 12, 800, 9600],
+                    ['Activities', 'Training workshops', 'Training', 4, 1500, 6000],
+                ],
+            ],
+        ], app()->getLocale() === 'ar');
+
+        return response()->streamDownload(function () use ($path): void {
+            readfile($path);
+            @unlink($path);
+        }, 'budget-template.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
     public function cancelImport(): void
     {
         $this->reset('importRows', 'importCurrencies', 'budgetFile');
@@ -278,9 +365,10 @@ class ContractBudget extends Component
         $chosen = array_filter($this->importRows, fn (array $row): bool => (bool) ($row['include'] ?? false));
         $importTotal = $sum(array_map(fn (array $row): string => is_numeric($row['amount'] ?? null) ? (string) $row['amount'] : '0', $chosen));
         $importShare = (string) ($contract->projects->firstWhere('project_code', $this->importProject)?->amount ?? '0');
-        $history = $trail->latest($contract, actions: ContractAudit::BUDGET_ACTIONS);
+        $history = $trail->latest($contract, limit: 1, actions: ContractAudit::BUDGET_ACTIONS);
 
         return view('livewire.contract-budget', [
+            'used' => $lines->flatten()->mapWithKeys(fn (GlBudgetLine $line): array => [$line->key => $line->key === $this->editKey && app(ContractBudgets::class)->isUsed($line)])->all(),
             'contract' => $contract,
             'sections' => $sections,
             'importTotal' => $importTotal,
@@ -293,8 +381,9 @@ class ContractBudget extends Component
             'canChange' => Gate::allows('screen', ['contracts', 'edit']) && $contract->isOpen(),
             'hasCategories' => app(ContractBudgets::class)->hasCategories(),
             'needsMatching' => $contract->isApproved() && $sections->contains(fn (array $section): bool => ! $section['balanced']),
-            'history' => $history,
-            'historyPeople' => User::query()->whereIn('ID', $history->pluck('changed_by')->unique()->all())->get()->mapWithKeys(fn (User $person): array => [(int) $person->getKey() => $person->username])->all(),
+            // The changes have their own tab now (finance request of 2026-11-30); here only the latest one shows.
+            'lastChange' => $history->first(),
+            'changeCount' => ContractAudit::query()->where('contract_id', $contract->id)->whereIn('action', ContractAudit::BUDGET_ACTIONS)->count(),
         ]);
     }
 

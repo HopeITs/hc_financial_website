@@ -28,6 +28,26 @@ class ContractAuditTrail
     }
 
     /**
+     * A budget line changed: what it was and what it is now.
+     *
+     * @param  array{name: string, account: string, amount: string, currency: string, project: string}  $before
+     */
+    public function lineChanged(Contract $contract, GlBudgetLine $line, array $before, User $by): void
+    {
+        $this->record($contract, ContractAudit::BUDGET_LINE_CHANGED, $by, $line->project_code, $line->key, [
+            'before' => $before, 'after' => $this->lineDetails($line) + ['project' => $line->project_code],
+        ]);
+    }
+
+    /** A project's share of the agreement changed. */
+    public function shareChanged(Contract $contract, string $projectCode, string $before, string $after, User $by): void
+    {
+        $this->record($contract, ContractAudit::SHARE_CHANGED, $by, $projectCode, null, [
+            'before' => $before, 'after' => $after, 'currency' => $contract->currency,
+        ]);
+    }
+
+    /**
      * @param  list<array{name: string, account: string, amount: string}>  $lines
      */
     public function budgetImported(Contract $contract, string $projectCode, array $lines, User $by): void

@@ -33,8 +33,14 @@ class ContractAudit extends Model
 
     public const RECEIPT_UNLINKED = 'receipt_unlinked';
 
-    /** The actions that change a budget, shown in the agreement's "Budget changes" panel. */
-    public const BUDGET_ACTIONS = [self::BUDGET_LINE_ADDED, self::BUDGET_LINE_REMOVED, self::BUDGET_IMPORTED];
+    /** A budget line changed: its amount, category, name, account or project (finance request of 2026-11-30). */
+    public const BUDGET_LINE_CHANGED = 'budget_line_changed';
+
+    /** A project's share of the agreement changed (finance request of 2026-11-30). */
+    public const SHARE_CHANGED = 'share_changed';
+
+    /** The actions that change a budget, shown in the agreement's "Budget changes" tab. */
+    public const BUDGET_ACTIONS = [self::BUDGET_LINE_ADDED, self::BUDGET_LINE_REMOVED, self::BUDGET_IMPORTED, self::BUDGET_LINE_CHANGED, self::SHARE_CHANGED];
 
     protected $table = 'gl_contract_audit';
 

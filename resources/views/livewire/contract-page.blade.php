@@ -2,6 +2,9 @@
     <x-ui.page-header :title="$contract->title" :subtitle="__('contracts.page_subtitle', ['number' => $contract->number, 'donor' => $contract->donor->localizedName()])">
         <x-slot:actions>
             <x-contract-status :contract="$contract" :needs-matching="$needsMatching" />
+            @if ($contract->isArchive())
+                <flux:badge size="sm" color="zinc" data-test="archive-badge">{{ __('contracts.archive_badge') }}</flux:badge>
+            @endif
             <x-ui.button :href="route('funding.agreements')" wire:navigate icon="arrow-uturn-left">{{ __('contracts.back') }}</x-ui.button>
             @if ($canApprove)
                 <x-ui.button tone="primary" icon="check" wire:click="approve" wire:confirm="{{ $budgetWarnings === [] ? __('contracts.approve_confirm') : __('contracts.approve_confirm_budget') }}" data-test="approve-contract">{{ __('contracts.approve') }}</x-ui.button>
@@ -144,6 +147,7 @@
     @if ($tab === 'projects')
         <x-ui.panel :title="__('contracts.tab_projects')" :subtitle="__('contracts.projects_hint')">
             <x-slot:toolbar>
+                <livewire:excel-tools kind="agreement_projects" :context="['contract' => $contract->id]" :key="'excel-projects-'.$contract->id" />
                 @if ($sharesBalanced)
                     <flux:badge size="sm" color="green" data-test="shares-balanced">{{ __('contracts.shares_balanced') }}</flux:badge>
                 @else
@@ -158,6 +162,9 @@
                             <th class="fin-num">{{ __('contracts.share') }} ({{ $contract->currency }})</th>
                             <th class="fin-num">{{ __('contracts.share_percent') }}</th>
                             <th class="fin-num">{{ __('contracts.share_usd') }}</th>
+                            @if ($programs->isNotEmpty() || $canChange)
+                                <th>{{ __('contracts.program') }}</th>
+                            @endif
                             <th></th>
                         </tr>
                     </thead>
@@ -165,17 +172,45 @@
                         @forelse ($contract->projects as $share)
                             <tr wire:key="share-{{ $share->id }}">
                                 <td><span dir="ltr">{{ $share->project_code }}</span> — {{ $share->project?->name }}</td>
-                                <td class="fin-num"><x-money :amount="$share->amount" /></td>
+                                <td class="fin-num">
+                                    @if ($editingShare === $share->id)
+                                        <div class="flex items-center justify-end gap-1">
+                                            <x-ui.input wire:model="editShareAmount" type="number" step="0.01" min="0" size="sm" dir="ltr" class="w-32 tabular-nums" :aria-label="__('contracts.share')" data-test="edit-share-amount" />
+                                            <x-ui.button size="xs" tone="primary" icon="check" wire:click="saveShare" :aria-label="__('contracts.save')" data-test="save-share" />
+                                            <x-ui.button size="xs" tone="ghost" icon="x-mark" wire:click="cancelShare" :aria-label="__('contracts.cancel')" />
+                                        </div>
+                                        @error('editShareAmount') <span class="text-xs text-status-critical">{{ $message }}</span> @enderror
+                                    @else
+                                        <x-money :amount="$share->amount" />
+                                    @endif
+                                </td>
                                 <td class="fin-num" dir="ltr">{{ $sharePercent[$share->id] }}%</td>
                                 <td class="fin-num"><x-money :amount="$shareUsd[$share->id]" /></td>
-                                <td>
+                                @if ($programs->isNotEmpty() || $canChange)
+                                    <td class="min-w-44">
+                                        @if ($canChange && $programs->isNotEmpty())
+                                            <x-ui.form-select bare :label="__('contracts.program').' '.$share->project_code" wire:model.live="projectPrograms.{{ $share->project_code }}" data-test="program-{{ $share->project_code }}">
+                                                <option value="">{{ __('contracts.no_program') }}</option>
+                                                @foreach ($programs as $program)
+                                                    <option value="{{ $program->id }}">{{ $program->localizedName() }}</option>
+                                                @endforeach
+                                            </x-ui.form-select>
+                                        @else
+                                            {{ $programs->firstWhere('id', $share->project?->program_id)?->localizedName() ?? '—' }}
+                                        @endif
+                                    </td>
+                                @endif
+                                <td class="whitespace-nowrap">
+                                    @if ($canEditShares && $editingShare !== $share->id)
+                                        <x-ui.button size="sm" tone="ghost" icon="pencil-square" wire:click="editShare({{ $share->id }})" :aria-label="__('contracts.share_edit')" data-test="edit-share-{{ $share->id }}" />
+                                    @endif
                                     @if ($canChangeMoney)
                                         <x-ui.button size="sm" tone="ghost" icon="trash" wire:click="removeShare({{ $share->id }})" wire:confirm="{{ __('contracts.remove_confirm') }}" :aria-label="__('contracts.remove')" />
                                     @endif
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="5" class="fin-empty">{{ __('contracts.no_projects') }}</td></tr>
+                            <tr><td colspan="6" class="fin-empty">{{ __('contracts.no_projects') }}</td></tr>
                         @endforelse
                     </tbody>
                     <tfoot>
@@ -184,6 +219,9 @@
                             <td class="fin-num"><x-money :amount="$sharesTotal" /></td>
                             <td></td>
                             <td></td>
+                            @if ($programs->isNotEmpty() || $canChange)
+                                <td></td>
+                            @endif
                             <td></td>
                         </tr>
                     </tfoot>
@@ -221,7 +259,86 @@
             @endif
         </x-ui.panel>
 
+        @if ($canChange)
+            {{-- Programs to put the projects under (finance request of 2026-11-30). --}}
+            <form wire:submit="addProgram" class="flex flex-wrap items-end gap-3 rounded-lg border border-secondary-soft p-4 dark:border-line" data-test="program-form">
+                <div class="w-full">
+                    <h3 class="text-sm font-semibold text-secondary-dark dark:text-ink">{{ __('contracts.program_new') }}</h3>
+                    <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('contracts.program_hint') }}</p>
+                </div>
+                <x-ui.form-input wire:model="newProgramAr" :label="__('contracts.program_name_ar')" required class="min-w-56" data-test="program-name-ar" />
+                <x-ui.form-input wire:model="newProgramEn" :label="__('contracts.program_name_en')" dir="ltr" class="min-w-56" />
+                <x-ui.button type="submit" icon="plus" data-test="add-program">{{ __('contracts.program_add') }}</x-ui.button>
+            </form>
+        @endif
+
         <livewire:contract-budget :contract-id="$contract->id" :key="'budget-'.$contract->id.'-'.md5($contract->projects->pluck('amount', 'project_code')->toJson())" />
+    @endif
+
+    @if ($tab === 'changes')
+        {{-- The budget's changes on their own tab (finance request of 2026-11-30). --}}
+        <x-ui.panel :title="__('contracts.history_title')" :subtitle="__('contracts.history_hint')" :count="$changes->count()" data-test="budget-changes">
+            <x-ui.scroll-table :per-page="25">
+                <table class="fin-table">
+                    <thead>
+                        <tr>
+                            <th>{{ __('contracts.history_when') }}</th>
+                            <th>{{ __('contracts.history_who') }}</th>
+                            <th>{{ __('contracts.history_what') }}</th>
+                            <th>{{ __('contracts.project') }}</th>
+                            <th>{{ __('contracts.budget_line') }}</th>
+                            <th class="fin-num">{{ __('contracts.budget_amount') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($changes as $entry)
+                            @php($details = $entry->details ?? [])
+                            <tr wire:key="history-{{ $entry->id }}">
+                                <td dir="ltr" class="text-start">{{ $entry->created_at?->format('d/m/Y H:i') }}</td>
+                                <td>{{ $changePeople[$entry->changed_by] ?? '#'.$entry->changed_by }}</td>
+                                <td>
+                                    {{ __('contracts.audit_actions.'.$entry->action) }}
+                                    @if (($details['source'] ?? null) === 'excel')
+                                        <span class="text-xs text-secondary-medium dark:text-ink-muted">({{ __('contracts.history_from_excel') }})</span>
+                                    @endif
+                                    @if ($entry->after_approval)
+                                        <flux:badge size="sm" color="amber">{{ __('contracts.history_after_approval') }}</flux:badge>
+                                    @endif
+                                </td>
+                                <td dir="ltr" class="text-start">{{ $entry->project_code }}</td>
+                                <td>
+                                    @if ($entry->action === \App\Models\ContractAudit::BUDGET_IMPORTED)
+                                        {{ trans_choice('contracts.history_imported_lines', (int) ($details['lines'] ?? 0), ['count' => (int) ($details['lines'] ?? 0)]) }}
+                                    @elseif ($entry->action === \App\Models\ContractAudit::BUDGET_LINE_CHANGED)
+                                        {{ $details['before']['name'] ?? '' }}
+                                        @if (($details['before']['name'] ?? '') !== ($details['after']['name'] ?? '') || ($details['before']['project'] ?? '') !== ($details['after']['project'] ?? ''))
+                                            ← {{ ($details['after']['project'] ?? '').' · '.($details['after']['name'] ?? '') }}
+                                        @endif
+                                    @elseif ($entry->action === \App\Models\ContractAudit::SHARE_CHANGED)
+                                        {{ __('contracts.share') }}
+                                    @else
+                                        {{ $details['name'] ?? '' }}
+                                        @if (($details['account'] ?? '') !== '')
+                                            <span class="text-xs text-secondary-medium dark:text-ink-muted" dir="ltr">({{ $details['account'] }})</span>
+                                        @endif
+                                    @endif
+                                </td>
+                                <td class="fin-num">
+                                    @if (in_array($entry->action, [\App\Models\ContractAudit::BUDGET_LINE_CHANGED, \App\Models\ContractAudit::SHARE_CHANGED], true))
+                                        <x-money :amount="is_array($details['before'] ?? null) ? ($details['before']['amount'] ?? 0) : ($details['before'] ?? 0)" /> ←
+                                        <x-money :amount="is_array($details['after'] ?? null) ? ($details['after']['amount'] ?? 0) : ($details['after'] ?? 0)" />
+                                    @elseif (isset($details['amount']) || isset($details['total']))
+                                        <x-money :amount="$details['amount'] ?? $details['total']" :currency="$details['currency'] ?? null" />
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" class="fin-empty">{{ __('contracts.history_empty') }}</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </x-ui.scroll-table>
+        </x-ui.panel>
     @endif
 
     @if ($tab === 'instalments')

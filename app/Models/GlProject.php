@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property string $donor_rate
  * @property int|null $legacy_account_id
  * @property bool $is_general_account
+ * @property int|null $program_id the program it belongs to (finance request of 2026-11-30)
  */
 class GlProject extends Model
 {
@@ -34,7 +35,7 @@ class GlProject extends Model
 
     protected $fillable = [
         'code', 'name', 'contract_number', 'start_date', 'end_date', 'donor', 'restriction', 'city', 'donor_currency', 'donor_rate',
-        'legacy_account_id', 'is_general_account',
+        'legacy_account_id', 'is_general_account', 'program_id',
     ];
 
     protected function casts(): array
