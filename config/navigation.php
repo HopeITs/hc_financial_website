@@ -38,7 +38,7 @@ return [
         'reports' => ['reports', 'rbalances', 'tb', 'statements', 'statement','rexp', 'rdonorfin','rrev', 'rfixed', 'rattach', 'recon', 'uncomp', 'xreserve', 'rcash', 'advances', 'mapprovals'],
         'chart' => ['chart'],
         // The cities are kept here too (finance request of 2026-11-30), beside the currencies.
-        'settings' => ['users', 'currency', 'cities', 'opening', 'auditlog', 'employees', 'log'],
+        'settings' => ['users', 'currency', 'cities', 'programs','opening', 'auditlog', 'employees', 'log'],
     ],
 
     'paths' => [
@@ -99,6 +99,7 @@ return [
 
         'users' => 'settings/users',
         'cities' => 'settings/cities',
+        'programs' => 'settings/programs',
         'employees' => 'settings/employees',
         'log' => 'settings/log',
         'auditlog' => 'settings/audit-log',
