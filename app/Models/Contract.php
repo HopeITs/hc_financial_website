@@ -46,6 +46,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $closing_fm_at
  * @property int|null $closing_gm_by
  * @property Carbon|null $closing_gm_at
+ * @property bool $is_archive an old agreement kept only for review: no approval, no instalments, no voucher (2026-11-30)
  */
 class Contract extends Model
 {
@@ -56,7 +57,7 @@ class Contract extends Model
         'fixed_rate', 'restriction', 'is_yearly_general', 'status', 'signed_file_path', 'signed_file_name', 'notes',
         'created_by', 'approved_by', 'approved_at', 'closing_outcome', 'closing_note', 'closing_file_path',
         'closing_file_name', 'closing_requested_by', 'closing_requested_at', 'closing_fm_by', 'closing_fm_at',
-        'closing_gm_by', 'closing_gm_at',
+        'closing_gm_by', 'closing_gm_at', 'is_archive',
     ];
 
     protected function casts(): array
@@ -69,6 +70,7 @@ class Contract extends Model
             'fixed_rate' => 'decimal:6',
             'restriction' => ContractRestriction::class,
             'is_yearly_general' => 'boolean',
+            'is_archive' => 'boolean',
             'status' => ContractStatus::class,
             'approved_at' => 'datetime',
             'closing_outcome' => ContractClosingOutcome::class,
@@ -143,6 +145,12 @@ class Contract extends Model
     public function isOpen(): bool
     {
         return ! in_array($this->status, [ContractStatus::Ended, ContractStatus::Cancelled], true);
+    }
+
+    /** An old agreement kept only to review and file it (finance request of 2026-11-30). */
+    public function isArchive(): bool
+    {
+        return (bool) ($this->is_archive ?? false);
     }
 
     public function isClosingRequested(): bool

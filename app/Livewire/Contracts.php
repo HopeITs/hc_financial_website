@@ -13,6 +13,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
@@ -57,6 +58,9 @@ class Contracts extends Component
 
     public bool $isYearlyGeneral = false;
 
+    /** An old agreement entered only to keep and review it: no approval, no instalments, no voucher (2026-11-30). */
+    public bool $isArchive = false;
+
     public string $notes = '';
 
     public function add(): void
@@ -64,7 +68,7 @@ class Contracts extends Component
         Gate::authorize('screen', ['contracts', 'create']);
 
         $this->resetValidation();
-        $this->reset('donorId', 'title', 'donorReference', 'signedOn', 'startsOn', 'endsOn', 'amount', 'notes', 'isYearlyGeneral');
+        $this->reset('donorId', 'title', 'donorReference', 'signedOn', 'startsOn', 'endsOn', 'amount', 'notes', 'isYearlyGeneral', 'isArchive');
         $this->currency = 'USD';
         $this->fixedRate = '1';
         $this->restriction = ContractRestriction::Restricted->value;
@@ -107,6 +111,7 @@ class Contracts extends Component
             'fixedRate' => ['required', 'numeric', 'gt:0'],
             'restriction' => ['required', Rule::enum(ContractRestriction::class)],
             'isYearlyGeneral' => ['boolean'],
+            'isArchive' => ['boolean'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -123,6 +128,7 @@ class Contracts extends Component
             'fixed_rate' => $data['fixedRate'],
             'restriction' => $data['restriction'],
             'is_yearly_general' => $data['isYearlyGeneral'],
+            ...(Schema::hasColumn('gl_contracts', 'is_archive') ? ['is_archive' => $data['isArchive']] : []),
             'status' => ContractStatus::Draft->value,
             'notes' => trim((string) $data['notes']) ?: null,
             'created_by' => (int) Auth::id(),

@@ -329,8 +329,111 @@ it('warns before approving an unmatched budget, approves anyway, and marks the a
         ->and(ContractAudit::query()->where('budget_line_key', 'EDU|Rent')->sole()->after_approval)->toBeTrue()
         ->and(app(AuditLogQuery::class)->query(['source' => 'agreement'])->pluck('reason')->all())->toEqualCanonicalizing(['EDU|Rent', 'EDU|Teachers']);
 
+    // The budget page shows a short summary; the whole table is on its own tab of the agreement.
     Livewire::actingAs($manager)->test(ContractBudget::class, ['contractId' => $contract->id])
         ->assertSeeHtml('data-test="budget-history"')
+        ->assertSee('2 budget changes');
+
+    Livewire::actingAs($manager)->test(ContractPage::class, ['contract' => $contract])
+        ->set('tab', 'changes')
+        ->assertSeeHtml('data-test="budget-changes"')
         ->assertSee('After approval')
         ->assertSee('Fadi');
+});
+
+it('edits a budget line after it is added: amount, name, and moves it to another project of the agreement', function () {
+    (require database_path('migrations/2026_12_04_090000_add_programs_and_archive_to_agreements.php'))->up();
+    $contract = cbAgreement();
+    ContractProject::query()->create(['contract_id' => $contract->id, 'project_code' => 'OUT', 'amount' => '1']);
+    cbLine($contract, 'Teachers', '5101', '100');
+    $ann = cbUser(RoleId::Accountant, 'Ann');
+
+    Livewire::actingAs($ann)->test(ContractBudget::class, ['contractId' => $contract->id])
+        ->call('editLine', 'EDU|Teachers')
+        ->assertSet('edit.amount', '100.00')
+        ->set('edit.project', 'OUT')->set('edit.name', 'Teachers 2026')->set('edit.amount', '150')
+        ->call('saveLine')
+        ->assertSee('Budget line updated.')
+        ->assertSet('editKey', '');
+
+    $moved = GlBudgetLine::query()->findOrFail('OUT|Teachers 2026');
+
+    expect(GlBudgetLine::query()->find('EDU|Teachers'))->toBeNull()
+        ->and($moved->budget)->toBe('150.00')
+        ->and(ContractAudit::query()->where('action', 'budget_line_changed')->sole()->budget_line_key)->toBe('OUT|Teachers 2026');
+});
+
+it('keeps the name, project and account of a used budget line but still changes its amount', function () {
+    $contract = cbAgreement();
+    cbLine($contract, 'Teachers', '5101', '100');
+    cbVoucher('JV-1', '2026-04-01', 'approved', [['account_code' => '5101', 'project_code' => 'EDU', 'budget_line_key' => 'EDU|Teachers']]);
+    $ann = cbUser(RoleId::Accountant, 'Ann');
+
+    Livewire::actingAs($ann)->test(ContractBudget::class, ['contractId' => $contract->id])
+        ->call('editLine', 'EDU|Teachers')
+        ->set('edit.name', 'Other name')
+        ->call('saveLine')
+        ->assertSee(__('contracts.budget_line_used_fixed'))
+        ->set('edit.name', 'Teachers')->set('edit.amount', '300')
+        ->call('saveLine')
+        ->assertSee('Budget line updated.');
+
+    expect(GlBudgetLine::query()->findOrFail('EDU|Teachers')->budget)->toBe('300.00');
+});
+
+it('downloads an empty budget template', function () {
+    $contract = cbAgreement();
+
+    Livewire::actingAs(cbUser(RoleId::Accountant, 'Ann'))->test(ContractBudget::class, ['contractId' => $contract->id])
+        ->call('budgetTemplate')
+        ->assertFileDownloaded('budget-template.xlsx');
+});
+
+it('changes a project\'s share with an audit entry and puts the project under a program', function () {
+    (require database_path('migrations/2026_12_04_090000_add_programs_and_archive_to_agreements.php'))->up();
+    $contract = cbAgreement();
+    $share = ContractProject::query()->where('contract_id', $contract->id)->sole();
+    $ann = cbUser(RoleId::Accountant, 'Ann');
+
+    Livewire::actingAs($ann)->test(ContractPage::class, ['contract' => $contract])
+        ->set('tab', 'projects')
+        ->call('editShare', $share->id)
+        ->set('editShareAmount', '12000')
+        ->call('saveShare')
+        ->assertSee('Project amount updated.')
+        ->set('newProgramAr', 'التعليم')->set('newProgramEn', 'Education')
+        ->call('addProgram')
+        ->assertSee('Program added.');
+
+    $program = \App\Models\GlProgram::query()->where('name_en', 'Education')->sole();
+
+    Livewire::actingAs($ann)->test(ContractPage::class, ['contract' => $contract])
+        ->set('projectPrograms.EDU', (string) $program->id)
+        ->assertSee('Program saved.');
+
+    expect((string) $share->refresh()->amount)->toBe('12000.00')
+        ->and(ContractAudit::query()->where('action', 'share_changed')->exists())->toBeTrue()
+        ->and((int) GlProject::query()->findOrFail('EDU')->program_id)->toBe($program->id);
+});
+
+it('keeps an archive agreement for review only: no approval and no instalments', function () {
+    (require database_path('migrations/2026_12_04_090000_add_programs_and_archive_to_agreements.php'))->up();
+    $contract = cbAgreement();
+    $contract->update(['is_archive' => true]);
+    $fadi = cbUser(RoleId::FinancialManager, 'Fadi');
+
+    Livewire::actingAs($fadi)->test(Contracts::class)->assertSee('Archive');
+
+    Livewire::actingAs($fadi)->test(ContractPage::class, ['contract' => $contract->refresh()])
+        ->assertDontSeeHtml('wire:click="approve"')
+        ->call('approve')
+        ->assertForbidden();
+
+    Livewire::actingAs($fadi)->test(ContractPage::class, ['contract' => $contract])
+        ->set('instalmentAmount', '100')->set('instalmentDue', '2026-04-01')
+        ->call('addInstalment')
+        ->assertForbidden();
+
+    expect($contract->refresh()->isApproved())->toBeFalse()
+        ->and($contract->instalments()->count())->toBe(0);
 });

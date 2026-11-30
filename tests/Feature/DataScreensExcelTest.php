@@ -9,6 +9,7 @@ use App\Models\Contract;
 use App\Models\ContractInstalment;
 use App\Models\ContractProject;
 use App\Models\Donor;
+use App\Models\GlProject;
 use App\Models\User;
 use App\Models\WebUserRole;
 use App\Services\Treasury\CashCounts;
@@ -110,15 +111,14 @@ it('imports an agreement\'s instalments: a known number changes it, a new one ad
         ->set('rows', $rows)->assertSee(__('contracts.problem_locked'))->call('save')->assertNotDispatched('excel-imported');
 });
 
-it('exports the agreements and the open advances, with no import for them', function () {
+it('exports the agreements (which now import too), and the open advances with no import for them', function () {
     dsAgreement();
     $fadi = dsUser(RoleId::FinancialManager, 'Fadi');
 
     Livewire::actingAs($fadi)->test(ExcelTools::class, ['kind' => 'agreements'])
         ->assertSeeHtml('data-test="excel-export-agreements"')
-        ->assertDontSeeHtml('data-test="excel-import-agreements"')
-        ->call('export')->assertFileDownloaded('agreements-2026-11-20.xlsx')
-        ->call('openImport')->assertForbidden();
+        ->assertSeeHtml('data-test="excel-import-agreements"')
+        ->call('export')->assertFileDownloaded('agreements-2026-11-20.xlsx');
 
     Livewire::actingAs(dsUser(RoleId::Accountant, 'Ann'))->test(ExcelTools::class, ['kind' => 'advances'])
         ->assertDontSeeHtml('data-test="excel-import-advances"')
@@ -167,4 +167,76 @@ it('imports a day\'s count from Excel, skipping the accounts left empty', functi
         ->call('save')->assertDispatched('excel-imported');
 
     expect(CashCount::query()->pluck('counted', 'account_code')->map(fn ($counted) => (string) $counted)->all())->toBe(['1111' => '100.00']);
+});
+
+it('imports agreements with their projects from Excel, archive ones included, and changes only unapproved ones', function () {
+    (require database_path('migrations/2026_12_04_090000_add_programs_and_archive_to_agreements.php'))->up();
+    $existing = dsAgreement();
+    $ann = dsUser(RoleId::Accountant, 'Ann');
+    $rows = [
+        ['row' => 2, 'cells' => ['', 'Old shelter agreement', 'CARPL', 'OLD-7', 'EUR', '50000', '1.08', '2023-03-01', '2023-04-01', '2024-03-31', 'restricted', 'yes']],
+        ['row' => 3, 'cells' => ['CON-2026-001', 'Education 2026 (renamed)', 'CARPL', '', 'EUR', '12000', '1.15', '', '2026-03-01', '2027-02-28', '', 'no']],
+    ];
+    $projects = [
+        ['row' => 2, 'cells' => ['Old shelter agreement', 'SHELTER-OLD', 'Shelter 2023', '', '', '50000']],
+        ['row' => 3, 'cells' => ['CON-2026-001', 'F2F', '', '', '', '12000']],
+    ];
+
+    Livewire::actingAs($ann)->test(ExcelTools::class, ['kind' => 'agreements'])
+        ->set('rows', [...$rows, ['row' => 4, 'cells' => ['', '', 'NOPE', '', 'EUR', '0', '', 'soon', '2026-01-01', '2025-01-01', 'other', 'maybe']]])
+        ->assertSee(__('excel.bad_donor', ['donor' => 'NOPE']))
+        ->assertSee(__('excel.bad_restriction'))
+        ->call('save')->assertNotDispatched('excel-imported');
+
+    Livewire::actingAs($ann)->test(ExcelTools::class, ['kind' => 'agreements'])
+        ->set('extra', $projects)->set('rows', $rows)->call('save')->assertDispatched('excel-imported');
+
+    $archive = Contract::query()->where('title', 'Old shelter agreement')->sole();
+
+    expect($archive->isArchive())->toBeTrue()
+        ->and($archive->number)->toBe('CON-2023-001')
+        ->and($archive->status->value)->toBe('draft')
+        ->and($archive->projects()->sole()->project_code)->toBe('SHELTER-OLD')
+        ->and(GlProject::query()->findOrFail('SHELTER-OLD')->donor_currency)->toBe('EUR')
+        ->and($existing->refresh()->title)->toBe('Education 2026 (renamed)')
+        ->and((string) $existing->projects()->sole()->amount)->toBe('12000.00');
+
+    $existing->update(['approved_by' => 1, 'approved_at' => now(), 'status' => 'running']);
+
+    Livewire::actingAs($ann)->test(ExcelTools::class, ['kind' => 'agreements'])
+        ->set('rows', [$rows[1]])->assertSee(__('contracts.problem_locked'))->call('save')->assertNotDispatched('excel-imported');
+});
+
+it('refuses agreement projects that name no agreement of the file', function () {
+    dsAgreement();
+
+    Livewire::actingAs(dsUser(RoleId::Accountant, 'Ann'))->test(ExcelTools::class, ['kind' => 'agreements'])
+        ->set('extra', [['row' => 2, 'cells' => ['Nobody', 'X1', 'X', '', '', '5']]])
+        ->set('rows', [['row' => 2, 'cells' => ['', 'New one', 'CARPL', '', 'USD', '10', '', '', '2026-01-01', '2026-12-31', '', '']]])
+        ->call('save')->assertNotDispatched('excel-imported');
+
+    expect(Contract::query()->where('title', 'New one')->exists())->toBeFalse();
+});
+
+it('imports an agreement\'s projects from its page: links a known project, creates a new one, refuses once approved', function () {
+    (require database_path('migrations/2026_12_04_090000_add_programs_and_archive_to_agreements.php'))->up();
+    $contract = dsAgreement();
+    $ann = dsUser(RoleId::Accountant, 'Ann');
+
+    Livewire::actingAs($ann)->test(ExcelTools::class, ['kind' => 'agreement_projects', 'context' => ['contract' => $contract->id]])
+        ->set('rows', [['row' => 2, 'cells' => ['NEW-1', '', '', '', '100']]])
+        ->assertSee(__('excel.project_name_needed', ['code' => 'NEW-1']))
+        ->call('save')->assertNotDispatched('excel-imported');
+
+    Livewire::actingAs($ann)->test(ExcelTools::class, ['kind' => 'agreement_projects', 'context' => ['contract' => $contract->id]])
+        ->set('rows', [['row' => 2, 'cells' => ['F2F', '', '', '', '6000']], ['row' => 3, 'cells' => ['new-1', 'Water points', '', '', '4000']]])
+        ->call('save')->assertDispatched('excel-imported');
+
+    expect($contract->projects()->orderBy('project_code')->pluck('amount', 'project_code')->map(fn ($amount): string => (string) $amount)->all())
+        ->toBe(['F2F' => '6000.00', 'NEW-1' => '4000.00']);
+
+    $contract->update(['approved_by' => 1, 'approved_at' => now(), 'status' => 'running']);
+
+    Livewire::actingAs($ann)->test(ExcelTools::class, ['kind' => 'agreement_projects', 'context' => ['contract' => $contract->id]])
+        ->set('rows', [['row' => 2, 'cells' => ['F2F', '', '', '', '1']]])->assertSee(__('contracts.problem_locked'));
 });

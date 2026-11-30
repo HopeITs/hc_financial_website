@@ -9,11 +9,14 @@ use App\Enums\ContractRestriction;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
 use App\Models\ContractInstalment;
+use App\Models\ContractAudit;
 use App\Models\ContractProject;
 use App\Models\ContractReport;
 use App\Models\GlCity;
+use App\Models\GlProgram;
 use App\Models\GlProject;
 use App\Models\User;
+use App\Services\Contracts\ContractAuditTrail;
 use App\Services\Contracts\ContractBudgets;
 use App\Services\Contracts\ContractDeletion;
 use App\Services\Contracts\ContractEntries;
@@ -28,7 +31,9 @@ use App\Services\Treasury\DailyRates;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -48,7 +53,11 @@ class ContractPage extends Component
 {
     use WithFileUploads;
 
-    private const TABS = ['details', 'projects', 'instalments', 'reports', 'closing'];
+    /** `changes` lists the budget's changes (finance request of 2026-11-30). */
+    private const TABS = ['details', 'projects', 'instalments', 'reports', 'closing', 'changes'];
+
+    /** An old agreement kept for review has no instalments and no closing (finance request of 2026-11-30). */
+    private const ARCHIVE_TABS = ['details', 'projects', 'reports', 'changes'];
 
     #[Locked]
     public int $contractId;
@@ -88,6 +97,19 @@ class ContractPage extends Component
     public string $shareProject = '';
 
     public string $shareAmount = '';
+
+    /** The share whose amount is being changed, or null (finance request of 2026-11-30). */
+    #[Locked]
+    public ?int $editingShare = null;
+
+    public string $editShareAmount = '';
+
+    /** @var array<string, string> project code => the program it is under ('' for none) */
+    public array $projectPrograms = [];
+
+    public string $newProgramAr = '';
+
+    public string $newProgramEn = '';
 
     public string $newProjectCode = '';
 
@@ -149,12 +171,94 @@ class ContractPage extends Component
     {
         $user = $this->user();
         abort_unless(Contract::query()->whereKey($contract->id)->visibleTo($access->limitedTo($user))->exists(), 404);
+        $contract->refresh();
+        $this->loadPrograms($contract);
 
         $this->contractId = $contract->id;
 
-        if (! in_array($this->tab, self::TABS, true)) {
+        if (! in_array($this->tab, $contract->isArchive() ? self::ARCHIVE_TABS : self::TABS, true)) {
             $this->tab = 'details';
         }
+    }
+
+    /**
+     * Changes a project's share of the agreement (finance request of 2026-11-30): freely before approval; after it,
+     * only by those who approve agreements, and written to the agreement's trail.
+     */
+    public function editShare(int $id): void
+    {
+        $this->authorizeChange();
+        $contract = $this->contract();
+        abort_unless(! $contract->isApproved() || Gate::allows('screen', ['contracts', 'approve']), 403);
+        $share = ContractProject::query()->where('contract_id', $contract->id)->findOrFail($id);
+        $this->resetValidation();
+        $this->editingShare = $share->id;
+        $this->editShareAmount = (string) $share->amount;
+    }
+
+    public function cancelShare(): void
+    {
+        $this->editingShare = null;
+        $this->resetValidation();
+    }
+
+    public function saveShare(ContractAuditTrail $trail): void
+    {
+        $this->authorizeChange();
+        $contract = $this->contract();
+        abort_unless(! $contract->isApproved() || Gate::allows('screen', ['contracts', 'approve']), 403);
+        $share = ContractProject::query()->where('contract_id', $contract->id)->findOrFail((int) $this->editingShare);
+        $data = $this->validate(['editShareAmount' => ['required', 'numeric', 'gt:0', 'max:9999999999999']]);
+        $before = (string) $share->amount;
+
+        DB::transaction(function () use ($share, $data, $trail, $contract, $before): void {
+            $share->update(['amount' => $data['editShareAmount']]);
+            $trail->shareChanged($contract, $share->project_code, $before, (string) $share->refresh()->amount, $this->user());
+        });
+
+        $this->editingShare = null;
+        $this->say(__('contracts.share_changed'));
+    }
+
+    /** Puts a project of the agreement under a program, or under none (finance request of 2026-11-30). */
+    public function setProgram(string $projectCode, string $programId): void
+    {
+        $this->authorizeChange();
+        $contract = $this->contract();
+        abort_unless($contract->projects()->where('project_code', $projectCode)->exists(), 404);
+        $program = $programId === '' ? null : GlProgram::query()->findOrFail((int) $programId);
+        GlProject::query()->whereKey($projectCode)->update(['program_id' => $program?->id]);
+        $this->say(__('contracts.program_set'));
+    }
+
+    /** Choosing a program in a project's row puts the project under it. */
+    public function updatedProjectPrograms(mixed $value, string $projectCode): void
+    {
+        $this->setProgram($projectCode, (string) $value);
+    }
+
+    private function loadPrograms(Contract $contract): void
+    {
+        $this->projectPrograms = Schema::hasColumn('gl_projects', 'program_id')
+            ? GlProject::query()->whereIn('code', $contract->projects()->pluck('project_code'))->get(['code', 'program_id'])
+                ->mapWithKeys(fn (GlProject $project): array => [$project->code => (string) ($project->program_id ?? '')])->all()
+            : [];
+    }
+
+    /** Adds a program to choose from. */
+    public function addProgram(): void
+    {
+        $this->authorizeChange();
+        $data = $this->validate([
+            'newProgramAr' => ['required', 'string', 'max:255'],
+            'newProgramEn' => ['nullable', 'string', 'max:255'],
+        ]);
+        GlProgram::query()->create([
+            'name_ar' => trim($data['newProgramAr']), 'name_en' => trim((string) $data['newProgramEn']) ?: trim($data['newProgramAr']),
+            'status' => 'active', 'created_by' => (int) $this->user()->getKey(),
+        ]);
+        $this->reset('newProgramAr', 'newProgramEn');
+        $this->say(__('contracts.program_added'));
     }
 
     public function editDetails(): void
@@ -260,6 +364,8 @@ class ContractPage extends Component
     public function approve(ContractWorkflow $workflow): void
     {
         Gate::authorize('screen', ['contracts', 'approve']);
+        // An old agreement kept for review is never approved: it makes no voucher.
+        abort_if($this->contract()->isArchive(), 403);
 
         try {
             $workflow->approve($this->contract(), $this->user());
@@ -338,6 +444,7 @@ class ContractPage extends Component
     {
         $this->authorizeChange();
         $contract = $this->contract();
+        abort_if($contract->isArchive(), 403);
         if ($this->isLocked($contract)) {
             return;
         }
@@ -470,6 +577,7 @@ class ContractPage extends Component
     {
         $this->authorizeChange();
         $contract = $this->contract();
+        abort_if($contract->isArchive(), 403);
         $destination = $entries->destinations($contract)[$this->receiptAccount] ?? null;
         // Into a bank in the agreement's currency the day's approved rate is taken; only a conversion asks for its rate.
         $foreign = $contract->currency !== Currencies::BASE && ($destination === null || $destination['currency'] !== $contract->currency);
@@ -643,9 +751,20 @@ class ContractPage extends Component
             && ($received[$instalment->id]['state'] ?? 'none') !== 'full');
         $nextReport = $contract->reports->first(fn (ContractReport $report) => $report->status !== ContractReportStatus::Accepted && $report->due_on->gte($today));
 
+        // A project just added to the agreement gets its program choice too.
+        if (array_diff($contract->projects->pluck('project_code')->all(), array_keys($this->projectPrograms)) !== []) {
+            $this->loadPrograms($contract);
+        }
+
+        $changes = $this->tab === 'changes' ? app(ContractAuditTrail::class)->latest($contract, limit: 500, actions: ContractAudit::BUDGET_ACTIONS) : collect();
+
         return view('livewire.contract-page', [
             'contract' => $contract,
-            'tabs' => array_map(fn (string $key) => ['key' => $key, 'label' => __('contracts.tab_'.$key)], self::TABS),
+            'tabs' => array_map(fn (string $key) => ['key' => $key, 'label' => __('contracts.tab_'.$key)], $contract->isArchive() ? self::ARCHIVE_TABS : self::TABS),
+            'changes' => $changes,
+            'changePeople' => User::query()->whereIn('ID', $changes->pluck('changed_by')->unique()->all())->get()->mapWithKeys(fn (User $person): array => [(int) $person->getKey() => $person->username])->all(),
+            'programs' => Schema::hasColumn('gl_projects', 'program_id') ? GlProgram::query()->orderBy('name_ar')->get() : collect(),
+            'canEditShares' => $canChange && (! $contract->isApproved() || Gate::allows('screen', ['contracts', 'approve'])),
             'today' => $today,
             'sharesTotal' => $sharesTotal,
             'sharesBalanced' => bccomp($sharesTotal, (string) $contract->amount, 2) === 0,
@@ -661,7 +780,7 @@ class ContractPage extends Component
                 'received' => number_format((float) $this->sum(array_column($received, 'received')), 2),
             ],
             'received' => $received,
-            'canReceive' => $canChange && $contract->isApproved(),
+            'canReceive' => $canChange && $contract->isApproved() && ! $contract->isArchive(),
             'destinations' => $canChange && $contract->isApproved() && $this->tab === 'instalments' ? $entries->destinations($contract) : [],
             'feeBudgetLines' => $canChange && $contract->isApproved() && $this->tab === 'instalments' ? $entries->feeBudgetLines($contract) : [],
             'shareUsd' => $contract->projects->mapWithKeys(fn (ContractProject $share) => [$share->id => $toUsd((string) $share->amount)]),
@@ -672,8 +791,8 @@ class ContractPage extends Component
             'cities' => GlCity::query()->where('is_active', true)->orderBy('name')->get(),
             'canChange' => $canChange,
             'canChangeMoney' => $canChange && ! $contract->isApproved(),
-            'canApprove' => $contract->isOpen() && ! $contract->isApproved() && Gate::allows('screen', ['contracts', 'approve']),
-            'approvalProblems' => $contract->isApproved() ? [] : $workflow->problemsBeforeApproval($contract),
+            'canApprove' => ! $contract->isArchive() && $contract->isOpen() && ! $contract->isApproved() && Gate::allows('screen', ['contracts', 'approve']),
+            'approvalProblems' => $contract->isApproved() || $contract->isArchive() ? [] : $workflow->problemsBeforeApproval($contract),
             'budgetWarnings' => $budgetWarnings,
             'canDelete' => Gate::allows('screen', ['contracts', 'delete']),
             'needsMatching' => $contract->isApproved() && $contract->isOpen() && $budgetWarnings !== [],

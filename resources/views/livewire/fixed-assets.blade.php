@@ -342,9 +342,9 @@
                                     @endif
                                 </td>
                                 <td class="min-w-36">
-                                    <x-ui.form-select bare :label="__('assets.fields.condition').' '.$line->asset->tag" wire:change="lineCondition({{ $line->id }}, $event.target.value)" :disabled="$count->status !== 'open' || ! $canCreate">
+                                    <x-ui.form-select bare :label="__('assets.fields.condition').' '.$line->asset->tag" wire:model.live="lineConditions.{{ $line->id }}" :disabled="$count->status !== 'open' || ! $canCreate">
                                         @foreach (\App\Models\FixedAsset::CONDITIONS as $condition)
-                                            <option value="{{ $condition }}" @selected($line->condition === $condition)>{{ __('assets.conditions.'.$condition) }}</option>
+                                            <option value="{{ $condition }}">{{ __('assets.conditions.'.$condition) }}</option>
                                         @endforeach
                                     </x-ui.form-select>
                                 </td>

@@ -85,6 +85,9 @@ class FixedAssetsScreen extends Component
     /** @var array<string, string> */
     public array $categoryForm = [];
 
+    /** @var array<int|string, string> count line id => its condition, as chosen on the count sheet */
+    public array $lineConditions = [];
+
     public ?string $notice = null;
 
     /** @var list<string> */
@@ -219,6 +222,12 @@ class FixedAssetsScreen extends Component
         });
     }
 
+    /** Choosing a condition on the count sheet saves it on its line. */
+    public function updatedLineConditions(mixed $value, string $lineId): void
+    {
+        $this->lineCondition(app(FixedAssets::class), (int) $lineId, (string) $value);
+    }
+
     public function lineNote(FixedAssets $assets, int $lineId, string $note): void
     {
         $this->attempt(function () use ($assets, $lineId, $note): void {
@@ -302,6 +311,7 @@ class FixedAssetsScreen extends Component
             })
             ->orderBy('tag')->limit(500)->get() : collect();
         $count = $ready && $this->tab === 'counts' && $this->countId !== null ? AssetCount::query()->with(['warehouse', 'lines.asset'])->find($this->countId) : null;
+        $this->lineConditions = $count?->lines->mapWithKeys(fn (AssetCountLine $line): array => [$line->id => (string) $line->condition])->all() ?? [];
         $depreciation = $ready && $this->tab === 'depreciation' && preg_match('/^\d{4}-\d{2}$/', $this->month) === 1 ? $assets->depreciationFor($this->month) : [];
 
         return view('livewire.fixed-assets', [

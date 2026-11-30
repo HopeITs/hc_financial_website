@@ -3,6 +3,7 @@
 namespace App\Services\Excel;
 
 use App\Services\Excel\Datasets\AdvancesExcel;
+use App\Services\Excel\Datasets\AgreementProjectsExcel;
 use App\Services\Excel\Datasets\CashCountsExcel;
 use App\Services\Excel\Datasets\ContractsExcel;
 use App\Services\Excel\Datasets\DailyRatesExcel;
@@ -24,6 +25,7 @@ class ExcelKinds
         'monthly_rates' => MonthlyRatesExcel::class,
         'donors' => DonorsExcel::class,
         'agreements' => ContractsExcel::class,
+        'agreement_projects' => AgreementProjectsExcel::class,
         'instalments' => InstalmentsExcel::class,
         'cash_counts' => CashCountsExcel::class,
         'advances' => AdvancesExcel::class,

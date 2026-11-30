@@ -95,6 +95,59 @@ class ContractBudgets
         return $category === '' ? null : mb_substr($category, 0, 200);
     }
 
+    /**
+     * Changes a budget line (finance request of 2026-11-30): its amount and category always; its name, account and
+     * project only while no entry, request or payroll uses it, since they make its key and what it posts to. Moving it
+     * to another project of the agreement gives it that project's key. Written to the audit trail, both or neither.
+     *
+     * @param  array{name: string, account: string, amount: string, category?: string, project: string}  $changes
+     *
+     * @throws ContractException
+     */
+    public function change(Contract $contract, GlBudgetLine $line, array $changes, User $by): GlBudgetLine
+    {
+        $name = trim($changes['name']);
+        $project = $changes['project'];
+        $moving = $name !== $line->name || $project !== $line->project_code || $changes['account'] !== $line->account_code;
+
+        if ($moving && $this->isUsed($line)) {
+            throw new ContractException([__('contracts.budget_line_used_fixed')]);
+        }
+
+        $newKey = self::key($project, $name);
+        if ($newKey !== $line->key && GlBudgetLine::query()->whereKey($newKey)->exists()) {
+            throw new ContractException([__('contracts.budget_line_exists')]);
+        }
+
+        $before = ['name' => $line->name, 'account' => $line->account_code, 'amount' => (string) $line->budget, 'currency' => $line->currency, 'project' => $line->project_code];
+
+        return DB::transaction(function () use ($contract, $line, $changes, $by, $name, $project, $newKey, $before): GlBudgetLine {
+            $values = [
+                'budget' => $changes['amount'],
+                ...($this->hasCategories() && array_key_exists('category', $changes) ? ['category' => $this->category($changes['category'])] : []),
+            ];
+
+            if ($newKey !== $line->key) {
+                // The key is the line's primary key: a moved or renamed line is the same line under its new key.
+                $copy = $line->replicate();
+                $copy->fill([...$values, 'key' => $newKey, 'project_code' => $project, 'name' => $name, 'account_code' => $changes['account']]);
+                $oldKey = $line->key;
+                $line->delete();
+                $copy->save();
+                if (Schema::hasTable('gl_budget_line_notes')) {
+                    DB::table('gl_budget_line_notes')->where('budget_line_key', $oldKey)->update(['budget_line_key' => $newKey]);
+                }
+                $line = $copy;
+            } else {
+                $line->update([...$values, 'account_code' => $changes['account']]);
+            }
+
+            $this->trail->lineChanged($contract, $line->refresh(), $before, $by);
+
+            return $line;
+        });
+    }
+
     /** Removes an unused budget line and writes it to the audit trail, both or neither. */
     public function remove(Contract $contract, GlBudgetLine $line, User $by): void
     {
