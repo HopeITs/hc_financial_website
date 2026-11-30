@@ -37,7 +37,8 @@ return [
         // The donor's financial reports by period (finance request of 2026-11-26) come after the expenses report.
         'reports' => ['reports', 'tb', 'statements', 'statement', 'rexp', 'rdonorfin','rrev', 'rfixed', 'rattach', 'recon', 'uncomp', 'xreserve', 'rcash', 'advances', 'mapprovals'],
         'chart' => ['chart'],
-        'settings' => ['users', 'currency', 'opening', 'auditlog', 'employees', 'log'],
+        // The cities are kept here too (finance request of 2026-11-30), beside the currencies.
+        'settings' => ['users', 'currency', 'cities', 'opening', 'auditlog', 'employees', 'log'],
     ],
 
     'paths' => [
@@ -96,6 +97,7 @@ return [
         'chart' => 'chart',
 
         'users' => 'settings/users',
+        'cities' => 'settings/cities',
         'employees' => 'settings/employees',
         'log' => 'settings/log',
         'auditlog' => 'settings/audit-log',

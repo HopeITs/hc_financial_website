@@ -96,6 +96,7 @@
                     </tbody>
                 </table>
             </div>
+            <div class="px-1 pt-2" data-test="monthly-pages">{{ $months->links() }}</div>
         </div>
     </x-ui.panel>
 
@@ -143,7 +144,7 @@
         </form>
     @endif
 
-    <x-ui.scroll-table>
+    <x-ui.scroll-table :paginate="false">
         <table class="fin-table" data-test="rates-table">
             <thead>
                 <tr>
@@ -188,4 +189,5 @@
             </tbody>
         </table>
     </x-ui.scroll-table>
+    <div data-test="daily-pages">{{ $rates->links() }}</div>
 </div>

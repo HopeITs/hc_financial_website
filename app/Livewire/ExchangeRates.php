@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 /**
  * Exchange rates (finance decisions of 2026-11-19, one treasury), for the whole organisation, in two kinds:
@@ -30,6 +31,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class ExchangeRates extends Component
 {
+    use WithPagination;
+
     public string $currency = '';
 
     public string $day = '';
@@ -178,8 +181,9 @@ class ExchangeRates extends Component
             $currentMonthly[$code] = $monthly->forDay($code, $today);
         }
 
-        $list = DailyRate::query()->orderByDesc('day')->orderByDesc('id')->limit(90)->get();
-        $months = MonthlyRate::query()->orderByDesc('month')->orderBy('currency')->limit(36)->get();
+        // Every rate, page by page (finance request of 2026-11-30): the newest first.
+        $list = DailyRate::query()->orderByDesc('day')->orderByDesc('id')->paginate(25, pageName: 'days');
+        $months = MonthlyRate::query()->orderByDesc('month')->orderBy('currency')->paginate(12, pageName: 'months');
         $chosenMonth = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $this->month) === 1 ? $this->month : null;
         $exchangedChosen = $chosenMonth !== null && $this->monthlyCurrency !== '' ? $monthly->exchangedIn($this->monthlyCurrency, $chosenMonth) : null;
 
@@ -191,9 +195,9 @@ class ExchangeRates extends Component
             'today' => $today,
             'rates' => $list,
             'months' => $months,
-            'exchanged' => $months->mapWithKeys(fn (MonthlyRate $row): array => [$row->id => $monthly->exchangedIn($row->currency, $row->month)]),
+            'exchanged' => $months->getCollection()->mapWithKeys(fn (MonthlyRate $row): array => [$row->id => $monthly->exchangedIn($row->currency, $row->month)]),
             'exchangedChosen' => $exchangedChosen !== null ? $exchangedChosen + ['usd_label' => number_format((float) $exchangedChosen['usd'], 2)] : null,
-            'people' => User::query()->whereIn('ID', $list->pluck('proposed_by')->merge($list->pluck('decided_by'))->merge($months->pluck('set_by'))->filter()->unique()->values())->get()
+            'people' => User::query()->whereIn('ID', $list->getCollection()->pluck('proposed_by')->merge($list->getCollection()->pluck('decided_by'))->merge($months->getCollection()->pluck('set_by'))->filter()->unique()->values())->get()
                 ->mapWithKeys(fn (User $person): array => [$person->getKey() => $person->username]),
             'canPropose' => Gate::allows('screen', ['alloc', 'create']),
             'canApprove' => Gate::allows('screen', ['alloc', 'approve']),
