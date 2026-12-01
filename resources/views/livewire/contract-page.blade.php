@@ -62,6 +62,7 @@
     <x-ui.view-toggle wire-model="tab" :active="$tab" :options="$tabs" :label="__('contracts.tabs')" class="max-w-full overflow-x-auto" />
 
     @if ($tab === 'details')
+        <livewire:tracking-link :contract-id="$contract->id" :key="'tracking-link-'.$contract->id" />
         @if ($editingDetails)
             <form wire:submit="saveDetails" data-test="details-form">
                 <x-ui.panel :title="__('contracts.edit_details')" class="p-0">

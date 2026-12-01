@@ -47,6 +47,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $closing_gm_by
  * @property Carbon|null $closing_gm_at
  * @property bool $is_archive an old agreement kept only for review: no approval, no instalments, no voucher (2026-11-30)
+ * @property int|null $tracking_agreement_id its funding agreement in HC Tracking (`donor_proposal.id`, 2026-12-01)
  */
 class Contract extends Model
 {
@@ -57,7 +58,7 @@ class Contract extends Model
         'fixed_rate', 'restriction', 'is_yearly_general', 'status', 'signed_file_path', 'signed_file_name', 'notes',
         'created_by', 'approved_by', 'approved_at', 'closing_outcome', 'closing_note', 'closing_file_path',
         'closing_file_name', 'closing_requested_by', 'closing_requested_at', 'closing_fm_by', 'closing_fm_at',
-        'closing_gm_by', 'closing_gm_at', 'is_archive',
+        'closing_gm_by', 'closing_gm_at', 'is_archive', 'tracking_agreement_id',
     ];
 
     protected function casts(): array

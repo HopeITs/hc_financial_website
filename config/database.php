@@ -101,6 +101,27 @@ return [
             ]) : [],
         ],
 
+        // HC Tracking's database (finance request of 2026-12-01): its funding agreements are read from here, never
+        // written. Give it a user with SELECT only. Empty TRACKING_DB_DATABASE switches the link off.
+        'tracking' => [
+            'driver' => 'mysql',
+            'host' => env('TRACKING_DB_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('TRACKING_DB_PORT', env('DB_PORT', '3306')),
+            'database' => env('TRACKING_DB_DATABASE', ''),
+            'username' => env('TRACKING_DB_USERNAME', ''),
+            'password' => env('TRACKING_DB_PASSWORD', ''),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => env('DB_CHARSET', 'utf8mb4'),
+            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),
