@@ -8,6 +8,7 @@ use App\Services\Home\HomeOverview as Overview;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Defer;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
@@ -18,6 +19,10 @@ use Livewire\Component;
 #[Defer]
 class HomeOverview extends Component
 {
+    /** One panel of the desk (liquidity, rates or funding), or '' for all three (2026-12-01). */
+    #[Locked]
+    public string $panel = '';
+
     public function placeholder(): View
     {
         return view('components.home.overview-placeholder');
@@ -29,9 +34,10 @@ class HomeOverview extends Component
         abort_unless($user instanceof User, 403);
         $today = CarbonImmutable::today();
 
-        $showRates = $user->canOnScreen('alloc', ScreenAction::View);
-        $showLiquidity = $user->canOnScreen('treasury', ScreenAction::View);
-        $showFunding = $user->canOnScreen('contracts', ScreenAction::View);
+        $wants = fn (string $part): bool => $this->panel === '' || $this->panel === $part;
+        $showRates = $wants('rates') && $user->canOnScreen('alloc', ScreenAction::View);
+        $showLiquidity = $wants('liquidity') && $user->canOnScreen('treasury', ScreenAction::View);
+        $showFunding = $wants('funding') && $user->canOnScreen('contracts', ScreenAction::View);
 
         return view('livewire.home-overview', [
             'rates' => $showRates ? $overview->rates($today) : null,
