@@ -5,9 +5,11 @@ namespace App\Livewire;
 use App\Data\ProjectCash;
 use App\Livewire\Concerns\DefersLoading;
 use App\Models\User;
+use App\Services\Home\Desk;
 use App\Services\Projects\ActiveProjectBalances;
 use App\Services\Projects\ProjectAccess;
 use App\Support\Navigation;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -16,7 +18,9 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
- * The landing page: active projects with the cash they hold in SYP and USD (from the ledger), a city filter and the key totals.
+ * The landing page as a desk (finance request of 2026-12-01, in the manner of HC Tracking): the day and a greeting, one
+ * sentence on what needs the person today, their quick actions, then the panels they arranged (or their role's default)
+ * on a twelve column grid. "Customize" moves, resizes, removes and adds panels; each change is kept at once.
  */
 #[Layout('components.layouts.app')]
 class Home extends Component
@@ -26,14 +30,91 @@ class Home extends Component
     #[Url(as: 'city', except: '')]
     public string $city = '';
 
-    public function render(ActiveProjectBalances $balances, ProjectAccess $access): View
-    {
-        $user = auth()->user();
+    /** Whether the panels show their arranging tools. */
+    public bool $customizing = false;
 
-        // The home page follows the role (finance decision of 2026-11-25): the projects' balances only for those who
-        // see the projects' money; the others get what waits for them and their quick actions, without that read.
-        if (! $user instanceof User || ! $access->seesMoney($user)) {
-            return view('livewire.home', ['showMoney' => false, 'projects' => collect(), 'cities' => collect(), 'actions' => $this->quickActions()]);
+    public function customize(): void
+    {
+        $this->customizing = ! $this->customizing;
+    }
+
+    /** Moves a panel one place earlier (-1) or later (1). */
+    public function movePanel(Desk $desk, string $panel, int $step): void
+    {
+        $layout = $desk->layoutFor($this->user());
+        $index = array_search($panel, array_column($layout, 'panel'), true);
+        $target = is_int($index) ? $index + ($step < 0 ? -1 : 1) : -1;
+
+        if (! is_int($index) || $target < 0 || $target >= count($layout)) {
+            return;
+        }
+
+        [$layout[$index], $layout[$target]] = [$layout[$target], $layout[$index]];
+        $desk->save($this->user(), $layout);
+    }
+
+    /** Gives a panel the next size: a third, half, two thirds, the whole width, then a third again. */
+    public function resizePanel(Desk $desk, string $panel): void
+    {
+        $layout = $desk->layoutFor($this->user());
+
+        foreach ($layout as $i => $entry) {
+            if ($entry['panel'] === $panel) {
+                $at = array_search($entry['size'], Desk::SIZES, true);
+                $layout[$i]['size'] = Desk::SIZES[((is_int($at) ? $at : 0) + 1) % count(Desk::SIZES)];
+            }
+        }
+
+        $desk->save($this->user(), $layout);
+    }
+
+    public function removePanel(Desk $desk, string $panel): void
+    {
+        $layout = array_values(array_filter($desk->layoutFor($this->user()), fn (array $entry): bool => $entry['panel'] !== $panel));
+        $desk->save($this->user(), $layout);
+    }
+
+    public function addPanel(Desk $desk, string $panel): void
+    {
+        if (! $desk->allows($this->user(), $panel)) {
+            return;
+        }
+
+        $layout = $desk->layoutFor($this->user());
+        if (! in_array($panel, array_column($layout, 'panel'), true)) {
+            $layout[] = ['panel' => $panel, 'size' => Desk::PANELS[$panel]['size']];
+        }
+
+        $desk->save($this->user(), $layout);
+    }
+
+    /** Back to the role's layout. */
+    public function resetDesk(Desk $desk): void
+    {
+        $desk->save($this->user(), null);
+    }
+
+    public function render(ActiveProjectBalances $balances, ProjectAccess $access, Desk $desk): View
+    {
+        $user = $this->user();
+        $layout = $desk->layoutFor($user);
+        $placed = array_column($layout, 'panel');
+        $showMoney = in_array('projects', $placed, true);
+
+        $shared = [
+            'layout' => $layout,
+            'more' => array_values(array_diff($desk->available($user), $placed)),
+            'canSave' => $desk->canSave(),
+            'greeting' => $this->greeting(),
+            'today' => CarbonImmutable::now()->translatedFormat('l j F Y'),
+            'actions' => $this->quickActions(),
+            'showMoney' => $showMoney,
+        ];
+
+        // The projects' balances are read only when their panel is on the desk (finance decision of 2026-11-25: only
+        // for those who see the projects' money).
+        if (! $showMoney) {
+            return view('livewire.home', $shared + ['projects' => collect(), 'cities' => collect(), 'stats' => []]);
         }
 
         $limit = $access->limitedTo($user);
@@ -43,12 +124,26 @@ class Home extends Component
         // A city that has no active project is not a filter; an unknown one shows everything.
         $city = $this->city !== '' && $cities->has($this->city) ? $this->city : null;
 
-        return view('livewire.home', [
-            'showMoney' => true,
-            'projects' => $this->activeProjects($balances, $city, $limit, $scope),
+        $projects = $this->activeProjects($balances, $city, $limit, $scope);
+
+        return view('livewire.home', $shared + [
+            'projects' => $projects,
             'cities' => $cities,
-            'actions' => $this->quickActions(),
+            'stats' => [
+                'projects' => number_format($projects->count()),
+                'cities' => number_format($projects->pluck('city')->filter()->unique()->count()),
+                'usd' => number_format((float) $projects->sum(fn (ProjectCash $project): float => (float) $project->usd), 2),
+                'syp' => number_format((float) $projects->sum(fn (ProjectCash $project): float => (float) $project->syp), 2),
+            ],
         ]);
+    }
+
+    /** Good morning or good evening, with the person's name. */
+    private function greeting(): string
+    {
+        $hour = (int) CarbonImmutable::now()->format('G');
+
+        return __($hour < 12 ? 'home.desk.morning' : 'home.desk.evening', ['name' => (string) $this->user()->name]);
     }
 
     /**
@@ -79,13 +174,21 @@ class Home extends Component
      */
     private function quickActions(): array
     {
-        $user = auth()->user();
+        return Navigation::creatable($this->user(), self::QUICK_ACTIONS);
+    }
 
-        return Navigation::creatable($user instanceof User ? $user : null, self::QUICK_ACTIONS);
+    private function user(): User
+    {
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+
+        return $user;
     }
 
     /** The quick actions, screen slug => icon, in the order they show. */
     private const QUICK_ACTIONS = [
+        'receipt' => 'arrow-down-tray',
+        'single' => 'arrow-up-tray',
         'purchases' => 'shopping-cart',
         'advance' => 'hand-raised',
         'transfers' => 'arrows-right-left',
