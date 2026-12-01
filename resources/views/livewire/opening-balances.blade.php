@@ -39,8 +39,9 @@
                 <table class="fin-table" data-test="opening-rows">
                     <thead>
                         <tr>
-                            <th>{{ __('ledger.builder.account') }}</th>
-                            <th>{{ __('operations.owner') }}</th>
+                            <th>{{ __('ledger.opening.debit_account') }}</th>
+                            <th>{{ __('ledger.opening.credit_account') }}</th>
+                            <th>{{ __('ledger.opening.project') }}</th>
                             <th class="fin-num">{{ __('ledger.opening.balance') }}</th>
                             <th class="fin-num">{{ __('ledger.builder.rate') }}</th>
                             <th>{{ __('ledger.opening.contact') }}</th>
@@ -50,18 +51,25 @@
                     </thead>
                     <tbody>
                         @foreach ($rows as $n => $row)
-                            @php($currency = $currencies[$row['account']] ?? null)
+                            @php($currency = $rowCurrencies[$n] ?? 'USD')
                             <tr wire:key="opening-row-{{ $n }}">
                                 <td class="min-w-56">
                                     {{-- Searchable: type a code or part of a name (finance report of 2026-11-27). --}}
-                                    <x-ui.form-select bare wire:model.live="rows.{{ $n }}.account" :label="__('ledger.builder.account').' '.($n + 1)" :placeholder="__('ledger.opening.pick_account')" data-test="row-account-{{ $n }}">
+                                    <x-ui.form-select bare wire:model.live="rows.{{ $n }}.debit" :label="__('ledger.opening.debit_account').' '.($n + 1)" :placeholder="__('ledger.opening.pick_account')" data-test="row-debit-{{ $n }}">
                                         @foreach ($accounts as $option)
                                             <option value="{{ $option->code }}">{{ $option->code }} · {{ $option->localizedName() }}</option>
                                         @endforeach
                                     </x-ui.form-select>
                                 </td>
                                 <td class="min-w-56">
-                                    <x-ui.form-select bare wire:model.live="rows.{{ $n }}.project" :label="__('operations.owner').' '.($n + 1)" :placeholder="__('ledger.opening.pick_owner')" data-test="row-project-{{ $n }}">
+                                    <x-ui.form-select bare wire:model.live="rows.{{ $n }}.credit" :label="__('ledger.opening.credit_account').' '.($n + 1)" :placeholder="__('ledger.opening.pick_account')" data-test="row-credit-{{ $n }}">
+                                        @foreach ($accounts as $option)
+                                            <option value="{{ $option->code }}">{{ $option->code }} · {{ $option->localizedName() }}</option>
+                                        @endforeach
+                                    </x-ui.form-select>
+                                </td>
+                                <td class="min-w-56">
+                                    <x-ui.form-select bare wire:model.live="rows.{{ $n }}.project" :label="__('ledger.opening.project').' '.($n + 1)" :placeholder="__('ledger.opening.pick_owner')" data-test="row-project-{{ $n }}">
                                         <option value="">{{ __('ledger.opening.no_owner') }}</option>
                                         @foreach ($projects as $option)
                                             <option value="{{ $option->code }}">{{ $option->code }} · {{ $option->name }}</option>
@@ -71,11 +79,11 @@
                                 <td class="min-w-36">
                                     <div class="flex items-center gap-1.5">
                                         <input type="text" wire:model.live.debounce.400ms="rows.{{ $n }}.amount" inputmode="decimal" dir="ltr" class="{{ $cell }} text-end" aria-label="{{ __('ledger.opening.balance') }} {{ $n + 1 }}" data-test="row-amount-{{ $n }}">
-                                        <span class="w-8 text-xs text-ink-muted" dir="ltr">{{ $currency && $currency !== 'Any' ? $currency : 'USD' }}</span>
+                                        <span class="w-8 text-xs text-ink-muted" dir="ltr">{{ $currency }}</span>
                                     </div>
                                 </td>
                                 <td class="min-w-28">
-                                    @if ($currency && ! in_array($currency, ['USD', 'Any'], true))
+                                    @if ($currency !== 'USD')
                                         <input type="text" wire:model.live.debounce.400ms="rows.{{ $n }}.rate" inputmode="decimal" dir="ltr" class="{{ $cell }} text-end" placeholder="{{ $monthRates[$currency] ?? '' }}" title="{{ __('ledger.opening.rate_help') }}" aria-label="{{ __('ledger.builder.rate') }} {{ $n + 1 }}" data-test="row-rate-{{ $n }}">
                                     @else
                                         <span class="text-ink-muted">—</span>

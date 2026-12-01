@@ -26,13 +26,14 @@ class OpeningBalances extends Component
 {
     use HasFormDraft;
 
-    private const BLANK = ['account' => '', 'project' => '', 'amount' => '', 'rate' => '', 'contact' => '', 'center' => ''];
+    /** One entry between two accounts (finance decision of 2026-12-01): debited, credited, the project when there is one. */
+    private const BLANK = ['debit' => '', 'credit' => '', 'project' => '', 'amount' => '', 'rate' => '', 'contact' => '', 'center' => ''];
 
     public string $city = '';
 
     public string $date = '';
 
-    /** @var list<array{account: string, project: string, amount: string, rate: string, contact: string, center: string}> */
+    /** @var list<array{debit: string, credit: string, project: string, amount: string, rate: string, contact: string, center: string}> */
     public array $rows = [];
 
     /** @var list<string> */
@@ -106,10 +107,13 @@ class OpeningBalances extends Component
 
     public function render(Openings $openings, PostVoucher $posting): View
     {
+        // A draft saved before rows had two accounts gets the new fields.
+        $this->rows = array_values(array_map(fn (array $row): array => array_intersect_key($row + self::BLANK, self::BLANK), $this->rows));
         $typed = collect($this->rows)->contains(fn (array $row) => trim($row['amount']) !== '');
         $built = $typed ? $this->built($openings) : null;
         $violations = $built?->draft !== null ? $posting->check($built->draft) : [];
         $accounts = $this->city !== '' ? $openings->accounts($this->city) : collect();
+        $fixed = $accounts->mapWithKeys(fn (GlAccount $account) => [$account->code => in_array($account->currency, ['Any', null, ''], true) ? null : $account->currency])->all();
 
         return view('livewire.opening-balances', [
             'cities' => $openings->cities(),
@@ -118,7 +122,8 @@ class OpeningBalances extends Component
                 ->mapWithKeys(fn ($currency) => [$currency => preg_match('/^\d{4}-\d{2}-\d{2}$/', $this->date) === 1 ? $openings->monthlyRate((string) $currency, CarbonImmutable::parse($this->date)) : null])->all(),
             'existing' => $this->city !== '' ? $openings->existing($this->city) : null,
             'accounts' => $accounts,
-            'currencies' => $accounts->mapWithKeys(fn (GlAccount $account) => [$account->code => $account->currency])->all(),
+            // Each row's currency: that of the account kept in one currency, or USD.
+            'rowCurrencies' => array_map(fn (array $row): string => $fixed[$row['debit']] ?? $fixed[$row['credit']] ?? 'USD', $this->rows),
             'projects' => GlProject::query()
                 ->where(fn ($query) => $query->whereNull('city')->orWhere('city', '')->orWhere('city', $this->city))
                 ->orderByDesc('is_general_account')->orderBy('code')->get(['code', 'name', 'restriction', 'is_general_account']),

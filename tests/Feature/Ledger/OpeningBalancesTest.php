@@ -32,35 +32,62 @@ beforeEach(function () {
     ]);
 });
 
-/** Aleppo's opening: 5,000 USD and 15M pounds (1,000 USD) held by the general account, 1,000 USD by F2F, which owes 200 USD. */
+/**
+ * Aleppo's opening, one entry between two accounts per row: 5,000 USD and 15M pounds (1,000 USD) of the general fund,
+ * 1,000 USD of F2F's funding, and 200 USD F2F owes a supplier.
+ */
 function aleppoRows(array $extra = []): array
 {
     return [
-        ['account' => '1111', 'project' => 'GEN-ALP-USD', 'amount' => '5,000', 'rate' => ''],
-        ['account' => '1112', 'project' => 'GEN-ALP-SYP', 'amount' => '15000000', 'rate' => '15000'],
-        ['account' => '1111', 'project' => 'F2F', 'amount' => '1000', 'rate' => ''],
-        ['account' => '2101', 'project' => 'F2F', 'amount' => '200', 'rate' => '', 'contact' => 'Supplier'],
+        ['debit' => '1111', 'credit' => '3101', 'project' => 'GEN-ALP-USD', 'amount' => '5,000', 'rate' => ''],
+        ['debit' => '1112', 'credit' => '3101', 'project' => 'GEN-ALP-SYP', 'amount' => '15000000', 'rate' => '15000'],
+        ['debit' => '1111', 'credit' => '3201', 'project' => 'F2F', 'amount' => '1000', 'rate' => ''],
+        ['debit' => '3201', 'credit' => '2101', 'project' => 'F2F', 'amount' => '200', 'rate' => '', 'contact' => 'Supplier'],
         ...$extra,
     ];
 }
 
-it('writes the net assets of each owner itself, on 3101 or 3201 by its restriction, so the voucher balances', function () {
+it('writes each row as an entry between its two accounts, so the voucher balances', function () {
     $built = app(OpeningBalances::class)->build('Aleppo', '2026-01-01', aleppoRows(), 7);
 
     expect($built->problems)->toBe([])
         ->and($built->draft->type)->toBe(VoucherType::Opening)
+        ->and($built->draft->lines)->toHaveCount(8)
         ->and($built->netAssets)->toBe(['unrestricted' => '6000.00', 'restricted' => '800.00', 'unknown' => '0.00'])
         ->and(app(PostVoucher::class)->check($built->draft))->toBe([]);
 
     $netLines = collect($built->draft->lines)->filter(fn ($line) => str_starts_with($line->accountCode, '3'))
-        ->map(fn ($line) => [$line->accountCode, $line->projectCode, $line->creditUsd])->values()->all();
-    expect($netLines)->toBe([['3101', 'GEN-ALP-USD', '5000.00'], ['3101', 'GEN-ALP-SYP', '1000.00'], ['3201', 'F2F', '800.00']]);
+        ->map(fn ($line) => [$line->accountCode, $line->projectCode, $line->debitUsd, $line->creditUsd])->values()->all();
+    expect($netLines)->toBe([
+        ['3101', 'GEN-ALP-USD', null, '5000.00'],
+        ['3101', 'GEN-ALP-SYP', null, '1000.00'],
+        ['3201', 'F2F', null, '1000.00'],
+        ['3201', 'F2F', '200.00', null],
+    ]);
 
     $voucher = app(PostVoucher::class)->post($built->draft);
     DB::table('gl_vouchers')->where('id', $voucher->id)->update(['status' => 'approved']);
 
     expect($voucher->id)->toBe('OPN-2026-0001')
         ->and(app(NetAssets::class)->asAt())->toBe(['total' => '6800.00', 'restricted' => '800.00', 'unrestricted' => '6000.00']);
+});
+
+it('opens cash against the transfer account with no project, and the donors\' funding against a transfer account with its project', function () {
+    $built = app(OpeningBalances::class)->build('Aleppo', '2026-01-01', [
+        ['debit' => '1111', 'credit' => '1161', 'project' => '', 'amount' => '3000', 'contact' => 'Transfer office'],
+        ['debit' => '1161', 'credit' => '3201', 'project' => 'F2F', 'amount' => '2000', 'contact' => 'Transfer office'],
+        ['debit' => '1171', 'credit' => '3101', 'project' => '', 'amount' => '500'],
+    ], 7);
+
+    expect($built->problems)->toBe([])
+        ->and(app(PostVoucher::class)->check($built->draft))->toBe([]);
+
+    $lines = collect($built->draft->lines)->map(fn ($line) => [$line->accountCode, $line->projectCode])->all();
+    expect($lines)->toBe([
+        ['1111', null], ['1161', null],
+        ['1161', 'F2F'], ['3201', 'F2F'],
+        ['1171', 'GEN-ALP-SYP'], ['3101', 'GEN-ALP-SYP'],
+    ]);
 });
 
 it('offers the cities of the list and of the chart even with no general account, and takes the month\'s rate when none is typed', function () {
@@ -70,8 +97,8 @@ it('offers the cities of the list and of the chart even with no general account,
     $openings = app(OpeningBalances::class);
 
     expect($openings->cities())->toHaveKeys(['Aleppo', 'Daraa'])
-        ->and($openings->accounts('Daraa'))->not->toBeEmpty()
-        ->and($openings->build('Aleppo', '2026-01-01', [['account' => '1112', 'project' => 'GEN-ALP-SYP', 'amount' => '15000000', 'rate' => '']], 7)->problems)->toBe([]);
+        ->and($openings->accounts('Daraa')->pluck('code')->all())->toContain('3101', '3201')->not->toContain('3901')
+        ->and($openings->build('Aleppo', '2026-01-01', [['debit' => '1112', 'credit' => '3101', 'project' => 'GEN-ALP-SYP', 'amount' => '15000000', 'rate' => '']], 7)->problems)->toBe([]);
 });
 
 it('opens a city once', function () {
@@ -83,49 +110,36 @@ it('opens a city once', function () {
         ->toBe([__('ledger.opening.already', ['city' => 'Aleppo', 'voucher' => $voucher->id])]);
 });
 
-it('refuses an opening whose net assets would land on 3901', function () {
-    $built = app(OpeningBalances::class)->build('Aleppo', '2026-01-01', aleppoRows([['account' => '1111', 'project' => 'ODD', 'amount' => '50']]), 7);
-
-    expect($built->draft)->toBeNull()
-        ->and($built->problems)->toBe([__('ledger.opening.suspense_not_zero', ['amount' => '50.00'])]);
-});
-
-it('opens cash, bank and transfer accounts with no project, their net assets going to the city\'s general account', function () {
-    $built = app(OpeningBalances::class)->build('Aleppo', '2026-01-01', [
-        ['account' => '1111', 'project' => '', 'amount' => '3000'],
-        ['account' => '1171', 'project' => '', 'amount' => '2000'],
-        ['account' => '1161', 'project' => '', 'amount' => '500', 'contact' => 'Transfer office'],
-    ], 7);
-
-    expect($built->problems)->toBe([])
-        ->and(app(PostVoucher::class)->check($built->draft))->toBe([])
-        ->and(collect($built->draft->lines)->filter(fn ($line) => $line->accountCode === '1111')->sole()->projectCode)->toBeNull();
-
-    $netLines = collect($built->draft->lines)->filter(fn ($line) => str_starts_with($line->accountCode, '3'))
-        ->map(fn ($line) => [$line->accountCode, $line->projectCode, $line->creditUsd])->values()->all();
-    expect($netLines)->toBe([['3101', 'GEN-ALP-SYP', '5500.00']]);
-});
-
-it('refuses lines with no project when there is no general account to hold their net assets', function () {
+it('refuses the general fund with no project when there is no general account', function () {
     DB::table('gl_projects')->where('is_general_account', true)->delete();
 
-    expect(app(OpeningBalances::class)->build('Aleppo', '2026-01-01', [['account' => '1111', 'project' => '', 'amount' => '3000']], 7)->problems)
+    expect(app(OpeningBalances::class)->build('Aleppo', '2026-01-01', [['debit' => '1111', 'credit' => '3101', 'project' => '', 'amount' => '3000']], 7)->problems)
         ->toBe([__('ledger.opening.no_general_account', ['city' => 'Aleppo'])]);
 });
 
 it('says what is wrong with a line', function () {
     $built = app(OpeningBalances::class)->build('Aleppo', '2026-01-01', [
-        ['account' => '1112', 'project' => 'GEN-ALP-SYP', 'amount' => '1000', 'rate' => ''],
-        ['account' => '5501', 'project' => 'F2F', 'amount' => '10'],
-        ['account' => '2101', 'project' => '', 'amount' => '10'],
-        ['account' => '1111', 'project' => 'F2F', 'amount' => '0'],
+        ['debit' => '1112', 'credit' => '3101', 'project' => 'GEN-ALP-SYP', 'amount' => '1000', 'rate' => ''],
+        ['debit' => '5501', 'credit' => '3101', 'project' => '', 'amount' => '10'],
+        ['debit' => '1111', 'credit' => '2101', 'project' => '', 'amount' => '10'],
+        ['debit' => '1111', 'credit' => '1161', 'project' => '', 'amount' => '0'],
+        ['debit' => '1111', 'credit' => '1111', 'project' => '', 'amount' => '10'],
+        ['debit' => '1112', 'credit' => '1111', 'project' => '', 'amount' => '10'],
+        ['debit' => '1111', 'credit' => '3201', 'project' => 'ODD', 'amount' => '10'],
+        ['debit' => '1111', 'credit' => '3101', 'project' => 'F2F', 'amount' => '10'],
+        ['debit' => '1111', 'credit' => '1161', 'project' => 'NOPE', 'amount' => '10'],
     ], 7);
 
     expect($built->problems)->toBe([
         __('ledger.opening.bad_rate', ['line' => 1, 'currency' => 'SYP']),
         __('ledger.opening.bad_account', ['line' => 2, 'account' => '5501']),
-        __('ledger.opening.bad_project', ['line' => 3]),
+        __('ledger.opening.project_needed', ['line' => 3]),
         __('ledger.opening.bad_amount', ['line' => 4]),
+        __('ledger.opening.same_account', ['line' => 5]),
+        __('ledger.opening.two_currencies', ['line' => 6, 'debit' => '1112', 'credit' => '1111']),
+        __('ledger.opening.restricted_needs_project', ['line' => 7]),
+        __('ledger.opening.general_fund_restricted', ['line' => 8, 'project' => 'F2F']),
+        __('ledger.opening.bad_project', ['line' => 9]),
     ]);
 });
 
