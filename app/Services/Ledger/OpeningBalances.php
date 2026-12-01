@@ -23,11 +23,11 @@ use InvalidArgumentException;
 /**
  * Opening balances (F-05, decision R5-2): one opening voucher (OPN) per city when work starts on the program.
  *
- * The person types what each asset and liability account holds for each owner (project or general account) on the
- * opening date, on its normal side: an asset is a debit, a liability a credit, a negative amount the other side. Net
- * assets are never typed (R5-3, rule 16): for each owner the program writes the difference, assets minus liabilities, on
- * 3101 for an owner without donor restrictions and on 3201 for one with them, so the voucher always balances. An owner
- * whose restriction is unknown goes to 3901, which must be zero: such a voucher is refused.
+ * Each row is an entry between two accounts (finance decision of 2026-12-01): the account debited, the account credited,
+ * the amount, and the project when there is one. Cash with the transfer company needs no project; the donors' funding
+ * (3201) with a cash or transfer account goes with its project. The net assets accounts can be chosen as the other side:
+ * 3101 (general fund) takes the city's general account when no project is given, 3201 (restricted funds) needs a project
+ * with donor restrictions. Each row balances, so the voucher always does.
  *
  * It never posts and never throws on bad input: it reports problems and returns no draft.
  */
@@ -42,7 +42,7 @@ class OpeningBalances
     public function __construct(private readonly Currencies $currencies) {}
 
     /**
-     * @param  list<array{account?: string, project?: string, amount?: string, rate?: string, contact?: string, center?: string}>  $rows
+     * @param  list<array{debit?: string, credit?: string, project?: string, amount?: string, rate?: string, contact?: string, center?: string}>  $rows
      */
     public function build(string $city, string $date, array $rows, int $preparedBy): BuiltOpening
     {
@@ -60,53 +60,63 @@ class OpeningBalances
             return $this->failed(__('ledger.opening.already', ['city' => $city, 'voucher' => $existing->id]));
         }
 
-        $filled = array_values(array_filter($rows, fn (array $row) => trim($row['account'] ?? '') !== '' || trim($row['amount'] ?? '') !== ''));
+        $filled = array_values(array_filter($rows, fn (array $row) => trim($row['debit'] ?? '') !== '' || trim($row['credit'] ?? '') !== '' || trim($row['amount'] ?? '') !== ''));
         if ($filled === []) {
             return $this->failed(__('ledger.opening.no_rows'));
         }
 
-        $accounts = GlAccount::query()->whereIn('code', array_column($filled, 'account'))->get()->keyBy('code');
+        $accounts = GlAccount::query()->whereIn('code', [...array_column($filled, 'debit'), ...array_column($filled, 'credit')])->get()->keyBy('code');
         $projects = GlProject::query()->whereIn('code', array_column($filled, 'project'))->get()->keyBy('code');
 
         $problems = [];
         $lines = [];
-        /** @var array<string, numeric-string> $nets owner => assets minus liabilities in USD */
-        $nets = [];
+        $netAssets = ['unrestricted' => Money::zero(), 'restricted' => Money::zero(), 'unknown' => Money::zero()];
 
         foreach ($filled as $index => $row) {
             $n = $index + 1;
-            $account = $accounts->get(trim($row['account'] ?? ''));
-            $project = $projects->get(trim($row['project'] ?? ''));
+            $debit = $accounts->get(trim($row['debit'] ?? ''));
+            $credit = $accounts->get(trim($row['credit'] ?? ''));
 
-            if ($account === null || $account->level !== AccountLevel::Posting || ! $account->is_active || ! in_array($account->class, [AccountClass::Assets, AccountClass::Liabilities], true)) {
-                $problems[] = __('ledger.opening.bad_account', ['line' => $n, 'account' => $row['account'] ?? '']);
+            $wrong = false;
+            foreach (['debit' => $debit, 'credit' => $credit] as $side => $account) {
+                $problem = $this->accountProblem($account, trim($row[$side] ?? ''), $city, $n);
+                if ($problem !== null) {
+                    $problems[] = $problem;
+                    $wrong = true;
+                }
+            }
+            if ($wrong) {
+                continue;
+            }
+
+            if ($debit->code === $credit->code) {
+                $problems[] = __('ledger.opening.same_account', ['line' => $n]);
 
                 continue;
             }
-            if ($account->city !== null && $account->city !== '' && $account->city !== $city) {
-                $problems[] = __('ledger.opening.other_city', ['line' => $n, 'account' => $account->code, 'city' => $account->city]);
 
-                continue;
-            }
-            // A cash, bank or transfer account needs no owner (finance request of 2026-11-30): its net assets go to the
-            // city's general account. An account whose lines carry a project still needs one.
-            if ($project === null && (trim($row['project'] ?? '') !== '' || in_array('Project', (array) $account->required_tags, true))) {
-                $problems[] = __('ledger.opening.bad_project', ['line' => $n]);
-
+            $project = $this->owner($row, $debit, $credit, $projects, $city, $n, $problems);
+            if ($project === false) {
                 continue;
             }
 
             $amount = $this->amount($row['amount'] ?? '');
-            if ($amount === null || bccomp($amount, '0', 2) === 0) {
+            if ($amount === null || bccomp($amount, '0', 2) <= 0) {
                 $problems[] = __('ledger.opening.bad_amount', ['line' => $n]);
 
                 continue;
             }
 
-            $currency = $this->currencies->isActive((string) $account->currency) ? (string) $account->currency : Currencies::BASE;
+            $fixed = array_values(array_unique(array_filter([$this->fixedCurrency($debit), $this->fixedCurrency($credit)])));
+            if (count($fixed) > 1) {
+                $problems[] = __('ledger.opening.two_currencies', ['line' => $n, 'debit' => $debit->code, 'credit' => $credit->code]);
+
+                continue;
+            }
+
+            $currency = $fixed[0] ?? Currencies::BASE;
             $rate = '1.000000';
-            $abs = Money::abs($amount);
-            $usd = $abs;
+            $usd = $amount;
             if ($currency !== Currencies::BASE) {
                 // An empty rate takes the month's rate of the opening date.
                 $rate = trim($row['rate'] ?? '') === '' ? $this->monthlyRate($currency, $day) : $this->rate($row['rate'] ?? '');
@@ -115,54 +125,22 @@ class OpeningBalances
 
                     continue;
                 }
-                $usd = $this->currencies->toUsd($currency, $abs, $rate);
+                $usd = $this->currencies->toUsd($currency, $amount, $rate);
             }
 
-            // An asset holds a debit and a liability a credit; a negative amount is on the other side.
-            $debit = ($account->class === AccountClass::Assets) === (bccomp($amount, '0', 2) > 0);
-            $lines[] = $this->line($account->code, $currency, $debit, $abs, $rate, $usd, $project, $city, $row);
+            $lines[] = $this->line($debit->code, $currency, true, $amount, $rate, $usd, $project, $city, $row);
+            $lines[] = $this->line($credit->code, $currency, false, $amount, $rate, $usd, $project, $city, $row);
 
-            $signed = $debit ? $usd : bcsub('0', $usd, 2);
-            $owner = $project?->code ?? '';
-            $nets[$owner] = bcadd($nets[$owner] ?? '0.00', $signed, 2);
-        }
-
-        // The lines with no owner give their net assets to the city's general account.
-        if (isset($nets[''])) {
-            $general = $this->generalAccount($city);
-            if ($general === null) {
-                $problems[] = __('ledger.opening.no_general_account', ['city' => $city]);
-            } else {
-                $projects->put($general->code, $general);
-                $nets[$general->code] = bcadd($nets[$general->code] ?? '0.00', $nets[''], 2);
+            foreach ([[$debit, '-1'], [$credit, '1']] as [$account, $sign]) {
+                if ($account->class === AccountClass::NetAssets) {
+                    $part = $account->code === self::RESTRICTED_ACCOUNT ? 'restricted' : 'unrestricted';
+                    $netAssets[$part] = bcadd($netAssets[$part], bcmul($usd, $sign, 2), 2);
+                }
             }
-            unset($nets['']);
         }
 
         if ($problems !== []) {
             return new BuiltOpening(null, $problems);
-        }
-
-        $netAssets = ['unrestricted' => Money::zero(), 'restricted' => Money::zero(), 'unknown' => Money::zero()];
-        foreach ($nets as $code => $net) {
-            if (bccomp($net, '0', 2) === 0) {
-                continue;
-            }
-
-            $project = $projects->get($code);
-            [$account, $part] = match ($project?->restriction) {
-                NetAssets::RESTRICTED => [self::RESTRICTED_ACCOUNT, 'restricted'],
-                'Without donor restrictions' => [self::UNRESTRICTED_ACCOUNT, 'unrestricted'],
-                default => [self::SUSPENSE_ACCOUNT, 'unknown'],
-            };
-            $netAssets[$part] = bcadd($netAssets[$part], $net, 2);
-
-            // Positive net assets sit on the credit side, opposite the assets they balance.
-            $lines[] = $this->line($account, Currencies::BASE, bccomp($net, '0', 2) < 0, Money::abs($net), '1.000000', Money::abs($net), $project, $city, []);
-        }
-
-        if (bccomp($netAssets['unknown'], '0', 2) !== 0) {
-            return new BuiltOpening(null, [__('ledger.opening.suspense_not_zero', ['amount' => number_format((float) $netAssets['unknown'], 2)])], $netAssets);
         }
 
         $draft = new VoucherDraft(
@@ -216,14 +194,94 @@ class OpeningBalances
         })->all();
     }
 
-    /** @return Collection<int, GlAccount> the asset and liability accounts a city can open: its own and those of no city */
+    /**
+     * The accounts an opening row can use in a city: its own and those of no city, among the assets, the liabilities and
+     * the net assets (not 3901, which stays at zero).
+     *
+     * @return Collection<int, GlAccount>
+     */
     public function accounts(string $city): Collection
     {
         return GlAccount::query()
             ->where('level', 'posting')->where('is_active', true)
-            ->whereIn('class', [AccountClass::Assets->value, AccountClass::Liabilities->value])
+            ->whereIn('class', [AccountClass::Assets->value, AccountClass::Liabilities->value, AccountClass::NetAssets->value])
+            ->where('code', '!=', self::SUSPENSE_ACCOUNT)
             ->where(fn ($query) => $query->whereNull('city')->orWhere('city', '')->orWhere('city', $city))
             ->orderBy('code')->get();
+    }
+
+    /** What is wrong with one side's account, or null when it can be used. */
+    private function accountProblem(?GlAccount $account, string $typed, string $city, int $n): ?string
+    {
+        if ($account === null || $account->level !== AccountLevel::Posting || ! $account->is_active || $account->code === self::SUSPENSE_ACCOUNT
+            || ! in_array($account->class, [AccountClass::Assets, AccountClass::Liabilities, AccountClass::NetAssets], true)) {
+            return __('ledger.opening.bad_account', ['line' => $n, 'account' => $typed !== '' ? $typed : '—']);
+        }
+
+        if ($account->city !== null && $account->city !== '' && $account->city !== $city) {
+            return __('ledger.opening.other_city', ['line' => $n, 'account' => $account->code, 'city' => $account->city]);
+        }
+
+        return null;
+    }
+
+    /**
+     * The row's project: the one typed, the city's general account for the general fund (3101) when none is typed, or
+     * null when neither account needs one. False, with the problem added, when the row cannot be used.
+     *
+     * @param  array<string, string>  $row
+     * @param  Collection<string, GlProject>  $projects
+     * @param  list<string>  $problems
+     */
+    private function owner(array $row, GlAccount $debit, GlAccount $credit, Collection $projects, string $city, int $n, array &$problems): GlProject|false|null
+    {
+        $typed = trim($row['project'] ?? '');
+        $codes = [$debit->code, $credit->code];
+
+        if ($typed !== '') {
+            $project = $projects->get($typed);
+            if ($project === null) {
+                $problems[] = __('ledger.opening.bad_project', ['line' => $n]);
+
+                return false;
+            }
+        } elseif (in_array(self::UNRESTRICTED_ACCOUNT, $codes, true)) {
+            $project = $this->generalAccount($city);
+            if ($project === null) {
+                $problems[] = __('ledger.opening.no_general_account', ['city' => $city]);
+
+                return false;
+            }
+        } else {
+            $project = null;
+        }
+
+        $needsProject = in_array('Project', (array) $debit->required_tags, true) || in_array('Project', (array) $credit->required_tags, true);
+        if ($project === null && $needsProject) {
+            $problems[] = __('ledger.opening.project_needed', ['line' => $n]);
+
+            return false;
+        }
+
+        if (in_array(self::RESTRICTED_ACCOUNT, $codes, true) && $project?->restriction !== NetAssets::RESTRICTED) {
+            $problems[] = __('ledger.opening.restricted_needs_project', ['line' => $n]);
+
+            return false;
+        }
+
+        if (in_array(self::UNRESTRICTED_ACCOUNT, $codes, true) && $project?->restriction === NetAssets::RESTRICTED) {
+            $problems[] = __('ledger.opening.general_fund_restricted', ['line' => $n, 'project' => $project->code]);
+
+            return false;
+        }
+
+        return $project;
+    }
+
+    /** The one currency an account is kept in, or null when it takes any. */
+    private function fixedCurrency(GlAccount $account): ?string
+    {
+        return $this->currencies->isActive((string) $account->currency) ? (string) $account->currency : null;
     }
 
     /** @param  array{contact?: string, center?: string}  $row */
