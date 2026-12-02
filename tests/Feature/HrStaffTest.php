@@ -150,5 +150,13 @@ it('stays off while HR is not set up', function () {
     config(['database.connections.hr.database' => '']);
 
     expect(app(HrStaff::class)->isAvailable())->toBeFalse()
-        ->and(app(HrStaff::class)->sync())->toBeNull();
+        ->and(app(HrStaff::class)->sync())->toBeNull()
+        ->and(app(HrStaff::class)->problem())->toContain('HR_DB_DATABASE is empty');
+});
+
+it('tells IT which of HR\'s tables or columns it cannot read', function () {
+    Schema::connection('hr')->drop('positions');
+
+    expect(app(HrStaff::class)->problem())->toContain('"positions" cannot be read');
+    $this->artisan('hr:sync-staff')->assertFailed();
 });
