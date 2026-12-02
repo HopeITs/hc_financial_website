@@ -50,7 +50,7 @@
     stashable
     aria-label="{{ __('navigation.menu.title') }}"
     data-navigation-sidebar
-    class="side-menu z-50! w-[min(20rem,100vw)]! gap-0! lg:w-(--sidebar-w,17rem)! border-e border-secondary-soft bg-white p-0! text-secondary-dark lg:top-16! lg:h-[calc(100dvh-4rem)]! lg:max-h-[calc(100dvh-4rem)]! dark:border-line dark:bg-surface-1 dark:text-ink"
+    class="side-menu z-50! w-[min(20rem,100vw)]! gap-0! lg:w-(--sidebar-w,18rem)! border-e border-secondary-soft bg-white p-0! text-secondary-dark lg:top-16! lg:h-[calc(100dvh-4rem)]! lg:max-h-[calc(100dvh-4rem)]! dark:border-line dark:bg-surface-1 dark:text-ink"
     x-data="sideMenu({{ \Illuminate\Support\Js::from(['pages' => $pages, 'current' => $current, 'currentGroup' => $currentGroup]) }})"
     data-test="side-menu"
 >

@@ -8,8 +8,9 @@
  * Moving to another page with wire:navigate replaces the attributes of <html>, so both are put back on every
  * navigation (and early in <head> on a full load, see partials/head), and the sidebar keeps its size and state.
  */
-const KEY = 'sidebar-width';
-const COLLAPSED_KEY = 'sidebar-collapsed';
+// The side menu's own keys (2026-12-02): the chart tree's old ones are left behind, so the new menu opens unfolded.
+const KEY = 'menu-width';
+const COLLAPSED_KEY = 'menu-collapsed';
 const MIN = 240;
 const MAX = 640;
 const STEP = 16;

@@ -20,8 +20,8 @@
 <script>
     try {
         const root = document.documentElement;
-        const width = Number(localStorage.getItem('sidebar-width'));
-        if (localStorage.getItem('sidebar-collapsed') === '1') {
+        const width = Number(localStorage.getItem('menu-width'));
+        if (localStorage.getItem('menu-collapsed') === '1') {
             root.dataset.treeCollapsed = '1';
             root.style.setProperty('--sidebar-w', '56px');
         } else if (width) {
