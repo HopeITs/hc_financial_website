@@ -80,6 +80,12 @@
                     <span class="text-secondary-medium dark:text-ink-muted" data-test="hr-off">{{ __('payroll.hr.off') }}</span>
                 @endif
             </span>
+            @if (! $hr['linked'] && $hr['problem'])
+                <div class="w-full rounded-lg border border-status-warn bg-status-warn-soft px-3 py-2 text-xs text-status-warn" data-test="hr-problem">
+                    <p class="font-bold">{{ __('payroll.hr.problem_title') }}</p>
+                    <p dir="ltr" class="mt-1 break-words text-start font-mono">{{ $hr['problem'] }}</p>
+                </div>
+            @endif
             @if ($hr['linked'] && $canEdit)
                 <x-ui.button size="sm" icon="arrow-path" wire:click="syncHr" wire:loading.attr="disabled" wire:target="syncHr" data-test="sync-hr">{{ __('payroll.hr.sync') }}</x-ui.button>
             @endif
