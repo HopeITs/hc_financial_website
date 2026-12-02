@@ -205,8 +205,8 @@
                                     @if ($canEditShares && $editingShare !== $share->id)
                                         <x-ui.button size="sm" tone="ghost" icon="pencil-square" wire:click="editShare({{ $share->id }})" :aria-label="__('contracts.share_edit')" data-test="edit-share-{{ $share->id }}" />
                                     @endif
-                                    @if ($canChangeMoney)
-                                        <x-ui.button size="sm" tone="ghost" icon="trash" wire:click="removeShare({{ $share->id }})" wire:confirm="{{ __('contracts.remove_confirm') }}" :aria-label="__('contracts.remove')" />
+                                    @if ($canRemove)
+                                        <x-ui.button size="sm" tone="ghost" icon="trash" wire:click="removeShare({{ $share->id }})" wire:confirm="{{ __('contracts.share_remove_confirm') }}" :aria-label="__('contracts.remove')" :tooltip="__('contracts.remove')" data-test="remove-share-{{ $share->id }}" />
                                     @endif
                                 </td>
                             </tr>
@@ -430,7 +430,9 @@
                                     @endif
                                     @if ($canChangeMoney)
                                         <x-ui.button size="sm" tone="ghost" icon="pencil-square" wire:click="editInstalment({{ $instalment->id }})" :aria-label="__('contracts.edit_instalment')" data-test="edit-instalment-{{ $instalment->number }}" />
-                                        <x-ui.button size="sm" tone="ghost" icon="trash" wire:click="removeInstalment({{ $instalment->id }})" wire:confirm="{{ __('contracts.remove_confirm') }}" :aria-label="__('contracts.remove')" />
+                                    @endif
+                                    @if ($canRemove)
+                                        <x-ui.button size="sm" tone="ghost" icon="trash" wire:click="removeInstalment({{ $instalment->id }})" wire:confirm="{{ __('contracts.instalment_remove_confirm') }}" :aria-label="__('contracts.remove')" :tooltip="__('contracts.remove')" data-test="remove-instalment-{{ $instalment->number }}" />
                                     @endif
                                 </td>
                             </tr>

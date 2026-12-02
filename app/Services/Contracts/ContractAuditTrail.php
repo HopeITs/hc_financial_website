@@ -47,6 +47,22 @@ class ContractAuditTrail
         ]);
     }
 
+    /** A project was taken off the agreement, with how many of its budget lines went with it. */
+    public function shareRemoved(Contract $contract, string $projectCode, string $projectName, string $amount, int $lines, User $by): void
+    {
+        $this->record($contract, ContractAudit::SHARE_REMOVED, $by, $projectCode, null, [
+            'name' => $projectName, 'amount' => $amount, 'currency' => $contract->currency, 'lines' => $lines,
+        ]);
+    }
+
+    public function instalmentRemoved(Contract $contract, ContractInstalment $instalment, User $by): void
+    {
+        $this->record($contract, ContractAudit::INSTALMENT_REMOVED, $by, null, null, [
+            'name' => __('contracts.instalment_label', ['number' => $instalment->number, 'date' => $instalment->due_on?->format('d/m/Y')]),
+            'amount' => (string) $instalment->amount, 'currency' => $contract->currency,
+        ]);
+    }
+
     /**
      * @param  list<array{name: string, account: string, amount: string}>  $lines
      */

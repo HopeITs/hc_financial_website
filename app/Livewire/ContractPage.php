@@ -11,7 +11,9 @@ use App\Models\Contract;
 use App\Models\ContractInstalment;
 use App\Models\ContractAudit;
 use App\Models\ContractProject;
+use App\Models\ContractReceipt;
 use App\Models\ContractReport;
+use App\Models\GlBudgetLine;
 use App\Models\GlCity;
 use App\Models\GlProgram;
 use App\Models\GlProject;
@@ -428,16 +430,33 @@ class ContractPage extends Component
     #[On('budget-changed')]
     public function refreshBudget(): void {}
 
-    public function removeShare(int $id): void
+    /**
+     * Takes a project off the agreement (finance request of 2026-12-02), also after approval by those who approve
+     * agreements, as long as no entry, request or salary split uses its budget: its unused budget lines go with it,
+     * unless another agreement has the same project. Written to the agreement's trail.
+     */
+    public function removeShare(int $id, ContractBudgets $budgets, ContractAuditTrail $trail): void
     {
-        $this->authorizeChange();
-        $contract = $this->contract();
-        if ($this->isLocked($contract)) {
+        $contract = $this->changeableAfterApproval();
+        $share = ContractProject::query()->with('project')->where('contract_id', $contract->id)->findOrFail($id);
+        $elsewhere = ContractProject::query()->where('project_code', $share->project_code)->where('contract_id', '!=', $contract->id)->exists();
+        $lines = $elsewhere ? collect() : GlBudgetLine::query()->where('project_code', $share->project_code)->get();
+
+        if ($lines->contains(fn (GlBudgetLine $line): bool => $budgets->isUsed($line))) {
+            $this->problems = [__('contracts.share_remove_used', ['project' => $share->project_code])];
+            $this->notice = null;
+
             return;
         }
 
-        ContractProject::query()->where('contract_id', $contract->id)->whereKey($id)->delete();
-        $this->say(__('contracts.share_removed'));
+        DB::transaction(function () use ($contract, $share, $lines, $trail): void {
+            $trail->shareRemoved($contract, $share->project_code, (string) $share->project?->name, (string) $share->amount, $lines->count(), $this->user());
+            GlBudgetLine::query()->whereKey($lines->pluck('key')->all())->delete();
+            $share->delete();
+        });
+
+        $this->editingShare = null;
+        $this->say(trans_choice('contracts.share_removed_with_lines', $lines->count(), ['count' => $lines->count()]));
     }
 
     public function addInstalment(): void
@@ -511,16 +530,46 @@ class ContractPage extends Component
         $this->say($message);
     }
 
-    public function removeInstalment(int $id): void
+    /**
+     * Deletes an instalment (finance request of 2026-12-02), also after approval by those who approve agreements, as
+     * long as no receipt is linked to it (unlink the receipts first). The others are numbered again in order.
+     */
+    public function removeInstalment(int $id, ContractAuditTrail $trail): void
     {
-        $this->authorizeChange();
-        $contract = $this->contract();
-        if ($this->isLocked($contract)) {
+        $contract = $this->changeableAfterApproval();
+        $instalment = ContractInstalment::query()->where('contract_id', $contract->id)->findOrFail($id);
+
+        if (ContractReceipt::query()->where('instalment_id', $instalment->id)->exists()) {
+            $this->problems = [__('contracts.instalment_remove_received', ['number' => $instalment->number])];
+            $this->notice = null;
+
             return;
         }
 
-        ContractInstalment::query()->where('contract_id', $contract->id)->whereKey($id)->delete();
+        DB::transaction(function () use ($contract, $instalment, $trail): void {
+            $trail->instalmentRemoved($contract, $instalment, $this->user());
+            $instalment->delete();
+
+            foreach ($contract->instalments()->orderBy('number')->get() as $index => $left) {
+                $left->update(['number' => $index + 1]);
+            }
+        });
+
+        if ($this->editingInstalment === $id) {
+            $this->cancelInstalmentEdit();
+        }
+
         $this->say(__('contracts.instalment_removed'));
+    }
+
+    /** The agreement, while its projects and instalments may be deleted: by its preparers, after approval by its approvers. */
+    private function changeableAfterApproval(): Contract
+    {
+        $this->authorizeChange();
+        $contract = $this->contract();
+        abort_unless(! $contract->isApproved() || Gate::allows('screen', ['contracts', 'approve']), 403);
+
+        return $contract;
     }
 
     /** Choosing an instalment proposes what it still needs, split over the projects by their shares. */
@@ -765,6 +814,8 @@ class ContractPage extends Component
             'changePeople' => User::query()->whereIn('ID', $changes->pluck('changed_by')->unique()->all())->get()->mapWithKeys(fn (User $person): array => [(int) $person->getKey() => $person->username])->all(),
             'programs' => Schema::hasColumn('gl_projects', 'program_id') ? GlProgram::query()->orderBy('name_ar')->get() : collect(),
             'canEditShares' => $canChange && (! $contract->isApproved() || Gate::allows('screen', ['contracts', 'approve'])),
+            // Projects and instalments can be deleted also after approval, by those who approve (2026-12-02).
+            'canRemove' => $canChange && (! $contract->isApproved() || Gate::allows('screen', ['contracts', 'approve'])),
             'today' => $today,
             'sharesTotal' => $sharesTotal,
             'sharesBalanced' => bccomp($sharesTotal, (string) $contract->amount, 2) === 0,

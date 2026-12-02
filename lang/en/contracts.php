@@ -176,6 +176,8 @@ return [
     'archive_help' => 'For review and archiving: link it to its donor and projects, with no approval, no instalments and no vouchers.',
     'archive_badge' => 'Archive',
     'audit_actions' => [
+        'share_removed' => 'Project taken off',
+        'instalment_removed' => 'Instalment deleted',
         'budget_line_changed' => 'Budget line changed',
         'share_changed' => 'Project amount changed',
         'budget_line_added' => 'Budget line added',
@@ -186,6 +188,12 @@ return [
         'receipt_unlinked' => 'Receipt unlinked from an instalment',
     ],
 
+    'share_remove_confirm' => 'Take this project off the agreement? Its budget lines that nothing uses are deleted with it.',
+    'share_remove_used' => 'Project :project cannot be taken off: an entry, a request or a salary split already uses its budget. Move or remove those first.',
+    'share_removed_with_lines' => '{0} Project taken off the agreement.|{1} Project taken off the agreement, with its 1 budget line.|[2,*] Project taken off the agreement, with its :count budget lines.',
+    'instalment_remove_confirm' => 'Delete this instalment? The others are numbered again.',
+    'instalment_remove_received' => 'Instalment :number has receipts linked to it: unlink them first.',
+    'instalment_label' => 'Instalment :number (due :date)',
     'actual_received' => 'Received',
     'actual_spent' => 'Spent',
     'actual_remaining' => 'Remaining',
