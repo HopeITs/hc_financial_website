@@ -39,8 +39,14 @@ class ContractAudit extends Model
     /** A project's share of the agreement changed (finance request of 2026-11-30). */
     public const SHARE_CHANGED = 'share_changed';
 
+    /** A project was taken off the agreement, with its unused budget lines (finance request of 2026-12-02). */
+    public const SHARE_REMOVED = 'share_removed';
+
+    /** An instalment was deleted (finance request of 2026-12-02). */
+    public const INSTALMENT_REMOVED = 'instalment_removed';
+
     /** The actions that change a budget, shown in the agreement's "Budget changes" tab. */
-    public const BUDGET_ACTIONS = [self::BUDGET_LINE_ADDED, self::BUDGET_LINE_REMOVED, self::BUDGET_IMPORTED, self::BUDGET_LINE_CHANGED, self::SHARE_CHANGED];
+    public const BUDGET_ACTIONS = [self::BUDGET_LINE_ADDED, self::BUDGET_LINE_REMOVED, self::BUDGET_IMPORTED, self::BUDGET_LINE_CHANGED, self::SHARE_CHANGED, self::SHARE_REMOVED, self::INSTALMENT_REMOVED];
 
     protected $table = 'gl_contract_audit';
 

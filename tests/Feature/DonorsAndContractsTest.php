@@ -7,8 +7,10 @@ use App\Livewire\ContractPage;
 use App\Livewire\Contracts;
 use App\Livewire\Donors;
 use App\Models\Contract;
+use App\Models\ContractAudit;
 use App\Models\ContractInstalment;
 use App\Models\ContractProject;
+use App\Models\ContractReceipt;
 use App\Models\Donor;
 use App\Models\GlCity;
 use App\Models\GlProject;
@@ -184,23 +186,56 @@ it('refuses approval until the project shares and the instalments add up to the 
     expect($contract->refresh()->isApproved())->toBeFalse();
 });
 
-it('lets the financial manager approve a complete contract, and then fixes its shares', function () {
+it('lets the financial manager approve a complete contract, and then still take a project off it', function () {
     $contract = dcContract();
     $manager = dcUser(RoleId::FinancialManager, 'Fadi');
 
+    // Projects and instalments can be deleted after approval too, by those who approve (finance request of 2026-12-02).
     Livewire::actingAs($manager)->test(ContractPage::class, ['contract' => $contract])
         ->call('approve')
         ->assertSee('Agreement approved.')
         ->set('tab', 'projects')
         ->call('removeShare', $contract->projects()->first()->id)
-        ->assertSee('The agreement is approved: its project shares and instalments are fixed.');
+        ->assertSee(trans_choice('contracts.share_removed_with_lines', 0));
 
     $contract->refresh();
 
     expect($contract->isApproved())->toBeTrue()
         ->and($contract->approved_by)->toBe($manager->getKey())
         ->and($contract->status)->toBe(ContractStatus::Signed)
-        ->and($contract->projects()->count())->toBe(2);
+        ->and($contract->projects()->count())->toBe(1)
+        ->and(ContractAudit::query()->where('contract_id', $contract->id)->where('action', ContractAudit::SHARE_REMOVED)->where('after_approval', true)->exists())->toBeTrue();
+});
+
+it('deletes an instalment and numbers the others again, but not one with a receipt, nor after approval for a preparer', function () {
+    $contract = dcContract();
+    $first = $contract->instalments()->orderBy('number')->first();
+    ContractInstalment::query()->create(['contract_id' => $contract->id, 'number' => (int) $contract->instalments()->max('number') + 1, 'due_on' => '2027-01-01', 'amount' => '1', 'is_conditional' => false]);
+    $count = $contract->instalments()->count();
+
+    Livewire::actingAs(dcUser(RoleId::Accountant, 'Ann'))->test(ContractPage::class, ['contract' => $contract])
+        ->set('tab', 'instalments')
+        ->call('removeInstalment', $first->id)
+        ->assertSee(__('contracts.instalment_removed'));
+
+    expect($contract->instalments()->count())->toBe($count - 1)
+        ->and($contract->instalments()->orderBy('number')->pluck('number')->all())->toBe(range(1, $count - 1))
+        ->and(ContractAudit::query()->where('action', ContractAudit::INSTALMENT_REMOVED)->exists())->toBeTrue();
+
+    $kept = $contract->instalments()->orderBy('number')->first();
+    ContractReceipt::query()->create(['contract_id' => $contract->id, 'instalment_id' => $kept->id, 'voucher_id' => 'CRV-2026-0001', 'amount' => '1', 'amount_usd' => '1', 'linked_by' => 1]);
+
+    Livewire::actingAs(dcUser(RoleId::Accountant, 'Ann2'))->test(ContractPage::class, ['contract' => $contract])
+        ->call('removeInstalment', $kept->id)
+        ->assertSee(__('contracts.instalment_remove_received', ['number' => $kept->number]));
+
+    expect(ContractInstalment::query()->whereKey($kept->id)->exists())->toBeTrue();
+
+    $contract->update(['approved_at' => now(), 'approved_by' => 1, 'status' => ContractStatus::Signed]);
+
+    Livewire::actingAs(dcUser(RoleId::Accountant, 'Ann3'))->test(ContractPage::class, ['contract' => $contract->refresh()])
+        ->call('removeShare', $contract->projects()->first()->id)
+        ->assertForbidden();
 });
 
 it('does not let the accountant approve a contract', function () {

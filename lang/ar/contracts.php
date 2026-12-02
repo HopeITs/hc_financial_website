@@ -176,6 +176,8 @@ return [
     'archive_help' => 'للمراجعة والأرشفة: تُربط بالمانح والمشاريع، بدون اعتماد ولا دفعات ولا سندات.',
     'archive_badge' => 'أرشيف',
     'audit_actions' => [
+        'share_removed' => 'إزالة مشروع',
+        'instalment_removed' => 'حذف دفعة',
         'budget_line_changed' => 'تعديل بند موازنة',
         'share_changed' => 'تعديل مبلغ مشروع',
         'budget_line_added' => 'إضافة بند موازنة',
@@ -186,6 +188,12 @@ return [
         'receipt_unlinked' => 'فك ربط سند قبض بدفعة',
     ],
 
+    'share_remove_confirm' => 'إزالة هذا المشروع من الاتفاقية؟ تُحذف معه بنود موازنته غير المستخدمة.',
+    'share_remove_used' => 'لا يمكن إزالة المشروع :project: موازنته مستخدمة في قيد أو طلب أو توزيع رواتب. انقل أو احذف هذه أولاً.',
+    'share_removed_with_lines' => '{0} أُزيل المشروع من الاتفاقية.|{1} أُزيل المشروع من الاتفاقية مع بند موازنة واحد.|[2,*] أُزيل المشروع من الاتفاقية مع :count بنود موازنة.',
+    'instalment_remove_confirm' => 'حذف هذه الدفعة؟ يُعاد ترقيم الدفعات الباقية.',
+    'instalment_remove_received' => 'الدفعة :number مربوط بها مقبوضات: افصلها أولاً.',
+    'instalment_label' => 'الدفعة :number (استحقاق :date)',
     'actual_received' => 'المقبوض',
     'actual_spent' => 'المصروف',
     'actual_remaining' => 'المتبقي',
