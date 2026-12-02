@@ -98,50 +98,132 @@
                     <x-ui.button size="sm" icon="plus" wire:click="newStaff" data-test="new-staff">{{ __('payroll.staff_new') }}</x-ui.button>
                 @endif
             </x-slot:toolbar>
+            {{-- Search, filters, order and groups (finance request of 2026-12-02). --}}
+            <div class="flex flex-col gap-3 border-b border-secondary-soft p-4 dark:border-line" data-test="staff-tools">
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+                    <div class="sm:col-span-2">
+                        <x-ui.form-input type="search" wire:model.live.debounce.300ms="staffSearch" :label="__('payroll.staff_tools.search')" :placeholder="__('payroll.staff_tools.search_hint')" data-test="staff-search" />
+                    </div>
+                    <x-ui.form-select wire:model.live="staffProject" :label="__('payroll.project')" :placeholder="__('payroll.staff_tools.all')" searchable data-test="staff-filter-project">
+                        <option value="">{{ __('payroll.staff_tools.all') }}</option>
+                        <option value="-">{{ __('payroll.hr.choose_project') }}</option>
+                        @foreach ($projects as $code => $label)
+                            <option value="{{ $code }}">{{ $label }}</option>
+                        @endforeach
+                    </x-ui.form-select>
+                    <x-ui.form-select wire:model.live="staffState" :label="__('payroll.active')" :placeholder="__('payroll.staff_tools.all')" data-test="staff-filter-state">
+                        <option value="">{{ __('payroll.staff_tools.all') }}</option>
+                        <option value="active">{{ __('payroll.staff_tools.active') }}</option>
+                        <option value="inactive">{{ __('payroll.staff_tools.inactive') }}</option>
+                    </x-ui.form-select>
+                    <x-ui.form-select wire:model.live="staffSource" :label="__('payroll.staff_tools.source')" :placeholder="__('payroll.staff_tools.all')" data-test="staff-filter-source">
+                        <option value="">{{ __('payroll.staff_tools.all') }}</option>
+                        <option value="hr">{{ __('payroll.staff_tools.from_hr') }}</option>
+                        <option value="here">{{ __('payroll.staff_tools.from_here') }}</option>
+                    </x-ui.form-select>
+                    <x-ui.form-select wire:model.live="staffCurrency" :label="__('payroll.contract_currency')" :placeholder="__('payroll.staff_tools.all')" data-test="staff-filter-currency">
+                        <option value="">{{ __('payroll.staff_tools.all') }}</option>
+                        @foreach (\App\Services\Payroll\Payrolls::CURRENCIES as $code)
+                            <option value="{{ $code }}">{{ $code }}</option>
+                        @endforeach
+                    </x-ui.form-select>
+                </div>
+                <div class="flex flex-wrap items-end gap-3">
+                    <div class="w-48">
+                        <x-ui.form-select wire:model.live="staffGroup" :label="__('payroll.staff_tools.group_by')" :placeholder="__('payroll.staff_tools.no_groups')" data-test="staff-group">
+                            <option value="">{{ __('payroll.staff_tools.no_groups') }}</option>
+                            @foreach (\App\Livewire\PayrollScreen::STAFF_GROUPS as $group)
+                                <option value="{{ $group }}">{{ __('payroll.staff_tools.groups.'.$group) }}</option>
+                            @endforeach
+                        </x-ui.form-select>
+                    </div>
+                    <div class="w-48">
+                        <x-ui.form-select wire:model.live="staffSort" :label="__('payroll.staff_tools.sort_by')" data-test="staff-sort">
+                            @foreach (\App\Livewire\PayrollScreen::STAFF_SORTS as $column)
+                                <option value="{{ $column }}">{{ __('payroll.staff_tools.sorts.'.$column) }}</option>
+                            @endforeach
+                        </x-ui.form-select>
+                    </div>
+                    <x-ui.button size="sm" :icon="$staffDir === 'desc' ? 'bars-arrow-down' : 'bars-arrow-up'" wire:click="$set('staffDir', '{{ $staffDir === 'desc' ? 'asc' : 'desc' }}')" data-test="staff-dir">{{ $staffDir === 'desc' ? __('payroll.staff_tools.desc') : __('payroll.staff_tools.asc') }}</x-ui.button>
+                    @if ($staffGroup !== '')
+                        <x-ui.button size="sm" tone="ghost" icon="chevron-double-down" x-on:click="$dispatch('staff-fold', true)" data-test="staff-open-all">{{ __('payroll.staff_tools.open_all') }}</x-ui.button>
+                        <x-ui.button size="sm" tone="ghost" icon="chevron-double-up" x-on:click="$dispatch('staff-fold', false)" data-test="staff-close-all">{{ __('payroll.staff_tools.close_all') }}</x-ui.button>
+                    @endif
+                    <span class="ms-auto text-sm text-secondary-medium dark:text-ink-muted" data-test="staff-shown">{{ __('payroll.staff_tools.shown', ['shown' => $members->count(), 'total' => $staffTotal]) }}</span>
+                    @if ($staffSearch !== '' || $staffProject !== '' || $staffState !== '' || $staffSource !== '' || $staffCurrency !== '' || $staffGroup !== '' || $staffSort !== 'name' || $staffDir !== 'asc')
+                        <x-ui.button size="sm" tone="ghost" icon="x-mark" wire:click="clearStaffFilters" data-test="staff-clear">{{ __('payroll.staff_tools.clear') }}</x-ui.button>
+                    @endif
+                </div>
+            </div>
+
+            @php
+                $sortable = ['employee_id' => __('payroll.employee_id'), 'name' => __('payroll.name'), 'position' => __('payroll.position'), 'project' => __('payroll.project'), 'basic_pay' => __('payroll.basic_pay')];
+            @endphp
             <x-ui.scroll-table :paginate="false">
                 <table class="fin-table" data-test="staff-table">
                     <thead>
                         <tr>
-                            <th>{{ __('payroll.employee_id') }}</th>
-                            <th>{{ __('payroll.name') }}</th>
-                            <th>{{ __('payroll.position') }}</th>
-                            <th>{{ __('payroll.project') }}</th>
-                            <th class="fin-num">{{ __('payroll.basic_pay') }}</th>
+                            @foreach ($sortable as $column => $heading)
+                                <th @class(['fin-num' => $column === 'basic_pay'])>
+                                    <x-ui.button size="xs" tone="ghost" wire:click="sortStaff('{{ $column }}')" :icon-trailing="$staffSort === $column ? ($staffDir === 'desc' ? 'chevron-down' : 'chevron-up') : 'chevron-up-down'" class="-mx-2" data-test="sort-{{ $column }}">{{ $heading }}</x-ui.button>
+                                </th>
+                            @endforeach
                             <th></th>
                         </tr>
                     </thead>
-                    <tbody>
-                        @forelse ($members as $member)
-                            <tr wire:key="staff-{{ $member->id }}" @class(['opacity-60' => ! $member->active])>
-                                <td dir="ltr" class="text-start">{{ $member->employee_id }}</td>
-                                <td class="font-medium">
-                                    {{ $member->name }}
-                                    @if ($member->fromHr())
-                                        <flux:badge size="sm" color="sky" class="ms-1" data-test="from-hr-{{ $member->id }}">{{ __('payroll.hr.badge') }}</flux:badge>
-                                    @endif
-                                    @if ($member->contract_ends_on)
-                                        <span class="block text-xs text-secondary-medium dark:text-ink-muted">{{ __('payroll.hr.contract_until', ['date' => $member->contract_ends_on->format('d/m/Y')]) }}</span>
-                                    @endif
-                                </td>
-                                <td>{{ $member->position }}</td>
-                                <td>
-                                    @if ($member->project_code === '')
-                                        <flux:badge size="sm" color="amber" data-test="no-project-{{ $member->id }}">{{ __('payroll.hr.choose_project') }}</flux:badge>
-                                    @else
-                                        {{ $member->project_code }}
-                                    @endif
-                                </td>
-                                <td class="fin-num"><x-money :amount="$member->basic_pay" :currency="$member->currency" /></td>
-                                <td>
-                                    @if ($canEdit)
-                                        <x-ui.button size="sm" tone="ghost" icon="pencil-square" wire:click="editStaff({{ $member->id }})" :aria-label="__('payroll.staff_edit')" />
-                                    @endif
-                                </td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="6"><x-ui.empty-state icon="user-group" :heading="__('payroll.staff_none')" /></td></tr>
-                        @endforelse
-                    </tbody>
+                    @forelse ($staffGroups as $group)
+                        <tbody wire:key="staff-group-{{ $group['key'] }}" x-data="{ open: true }" x-on:staff-fold.window="open = $event.detail">
+                            @if ($staffGroup !== '')
+                                <tr class="cursor-pointer bg-surface-2 hover:bg-secondary-soft/40 dark:bg-surface-2" x-on:click="open = ! open" data-test="staff-group-row">
+                                    <td colspan="4" class="font-bold text-secondary-dark dark:text-ink">
+                                        <span class="inline-flex items-center gap-2">
+                                            <flux:icon name="chevron-right" variant="micro" class="size-4 transition-transform rtl:-scale-x-100" x-bind:class="open ? 'rotate-90 rtl:-rotate-90' : ''" />
+                                            {{ $group['label'] }}
+                                            <span class="budget-count">{{ $group['members']->count() }}</span>
+                                        </span>
+                                    </td>
+                                    <td class="fin-num font-bold">
+                                        @foreach ($group['pay'] as $currency => $sum)
+                                            <x-money :amount="$sum" :currency="$currency" class="block" />
+                                        @endforeach
+                                    </td>
+                                    <td></td>
+                                </tr>
+                            @endif
+                            @foreach ($group['members'] as $member)
+                                <tr wire:key="staff-{{ $member->id }}" x-show="open" @class(['opacity-60' => ! $member->active])>
+                                    <td dir="ltr" class="text-start">{{ $member->employee_id }}</td>
+                                    <td class="font-medium">
+                                        {{ $member->name }}
+                                        @if ($member->fromHr())
+                                            <flux:badge size="sm" color="sky" class="ms-1" data-test="from-hr-{{ $member->id }}">{{ __('payroll.hr.badge') }}</flux:badge>
+                                        @endif
+                                        @if ($member->contract_ends_on)
+                                            <span class="block text-xs text-secondary-medium dark:text-ink-muted">{{ __('payroll.hr.contract_until', ['date' => $member->contract_ends_on->format('d/m/Y')]) }}</span>
+                                        @endif
+                                    </td>
+                                    <td>{{ $member->position }}</td>
+                                    <td>
+                                        @if ($member->project_code === '')
+                                            <flux:badge size="sm" color="amber" data-test="no-project-{{ $member->id }}">{{ __('payroll.hr.choose_project') }}</flux:badge>
+                                        @else
+                                            {{ $member->project_code }}
+                                        @endif
+                                    </td>
+                                    <td class="fin-num"><x-money :amount="$member->basic_pay" :currency="$member->currency" /></td>
+                                    <td>
+                                        @if ($canEdit)
+                                            <x-ui.button size="sm" tone="ghost" icon="pencil-square" wire:click="editStaff({{ $member->id }})" :aria-label="__('payroll.staff_edit')" />
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    @empty
+                        <tbody>
+                            <tr><td colspan="6"><x-ui.empty-state icon="user-group" :heading="$staffTotal > 0 ? __('payroll.staff_tools.no_match') : __('payroll.staff_none')" /></td></tr>
+                        </tbody>
+                    @endforelse
                 </table>
             </x-ui.scroll-table>
         </x-ui.panel>

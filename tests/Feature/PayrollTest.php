@@ -173,3 +173,30 @@ it('finds an employee from the search', function () {
     expect(collect($found['staff'] ?? [])->pluck('label')->all())->toBe(['Joseph · #68'])
         ->and(app(GlobalSearch::class)->search(prUser(RoleId::Cashier, 'Carl'), 'Joseph'))->not->toHaveKey('staff');
 });
+
+it('searches, filters, sorts and groups the staff list', function () {
+    prStaff();
+    app(Payrolls::class)->saveStaff(null, ['employee_id' => '70', 'name' => 'Sami', 'position' => 'Teacher', 'project' => 'SZ', 'basic_pay' => '400', 'currency' => 'USD', 'active' => '0']);
+    $names = fn ($members): array => $members->pluck('name')->all();
+
+    Livewire::actingAs(prUser(RoleId::FinancialManager, 'Fadi'))->withQueryParams(['tab' => 'staff'])->test(PayrollScreen::class)
+        ->assertSeeHtml('data-test="staff-tools"')
+        ->assertViewHas('members', fn ($members): bool => $names($members) === ['Joseph', 'Rana', 'Sami'])
+        ->set('staffSearch', 'teach')
+        ->assertViewHas('members', fn ($members): bool => $names($members) === ['Rana', 'Sami'])
+        ->set('staffState', 'active')
+        ->assertViewHas('members', fn ($members): bool => $names($members) === ['Rana'])
+        ->call('clearStaffFilters')
+        ->call('sortStaff', 'basic_pay')
+        ->assertViewHas('members', fn ($members): bool => $names($members) === ['Sami', 'Rana', 'Joseph'])
+        ->call('sortStaff', 'basic_pay')
+        ->assertViewHas('members', fn ($members): bool => $names($members) === ['Joseph', 'Rana', 'Sami'])
+        ->set('staffProject', 'SZ')
+        ->assertViewHas('members', fn ($members): bool => $names($members) === ['Sami'])
+        ->set('staffProject', '')
+        ->set('staffGroup', 'project')
+        ->assertSeeHtml('data-test="staff-group-row"')
+        // Each group counts its people and adds up the pay of the active ones, per currency.
+        ->assertViewHas('staffGroups', fn (array $groups): bool => array_column($groups, 'label') === ['F2F', 'SZ']
+            && $groups[0]['pay'] === ['USD' => '1600.00'] && $groups[1]['pay'] === []);
+});
