@@ -77,7 +77,8 @@ class HrStaff
                 $this->db()->table($table)->limit(1)->get($columns);
             } catch (Throwable $e) {
                 report($e);
-                $this->problem = "HR's table \"{$table}\" cannot be read (".config('database.connections.'.self::CONNECTION.'.username').'@'.config('database.connections.'.self::CONNECTION.'.host').'/'.config('database.connections.'.self::CONNECTION.'.database').'): '.$e->getMessage();
+                $table = config('database.connections.'.self::CONNECTION.'.prefix').$table;
+                $this->problem = "HR's table \"{$table}\" cannot be read (HR_DB_PREFIX sets the tables' prefix; ".config('database.connections.'.self::CONNECTION.'.username').'@'.config('database.connections.'.self::CONNECTION.'.host').'/'.config('database.connections.'.self::CONNECTION.'.database').'): '.$e->getMessage();
 
                 return $this->reachable = false;
             }
