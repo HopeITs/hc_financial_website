@@ -50,6 +50,9 @@ class HrStaff
 
     private bool $salariesResolved = false;
 
+    /** Why HR cannot be read, for IT (finance report of 2026-12-02): null while it can. */
+    private ?string $problem = null;
+
     /** The link is set up and HR answers. */
     public function isAvailable(): bool
     {
@@ -57,19 +60,36 @@ class HrStaff
             return $this->reachable;
         }
 
-        if ((string) config('database.connections.'.self::CONNECTION.'.database') === '' || ! Schema::hasColumn('gl_staff', 'hr_employee_id')) {
-            return $this->reachable = false;
-        }
-
-        try {
-            $this->db()->table('employees')->limit(1)->get(['id']);
-
-            return $this->reachable = true;
-        } catch (Throwable $e) {
-            report($e);
+        if ((string) config('database.connections.'.self::CONNECTION.'.database') === '') {
+            $this->problem = 'HR_DB_DATABASE is empty in the configuration this site runs with. Check the .env, then run "php artisan config:clear" (and "php artisan config:cache" again if the server caches its configuration).';
 
             return $this->reachable = false;
         }
+
+        if (! Schema::hasColumn('gl_staff', 'hr_employee_id')) {
+            $this->problem = 'The column gl_staff.hr_employee_id is missing: run "php artisan migrate" (migration 2026_12_07_090000_add_hr_link_to_staff).';
+
+            return $this->reachable = false;
+        }
+
+        foreach (['employees' => ['id', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar', 'is_active', 'record_status'], 'contracts' => ['id', 'employee_id', 'position_id', 'type', 'start_date', 'end_date', 'terminated_at', 'is_active', 'salary', 'currency', 'salary_per'], 'positions' => ['id', 'title_en', 'title_ar']] as $table => $columns) {
+            try {
+                $this->db()->table($table)->limit(1)->get($columns);
+            } catch (Throwable $e) {
+                report($e);
+                $this->problem = "HR's table \"{$table}\" cannot be read (".config('database.connections.'.self::CONNECTION.'.username').'@'.config('database.connections.'.self::CONNECTION.'.host').'/'.config('database.connections.'.self::CONNECTION.'.database').'): '.$e->getMessage();
+
+                return $this->reachable = false;
+            }
+        }
+
+        return $this->reachable = true;
+    }
+
+    /** Why HR cannot be read, in a sentence for IT, or null when it can. */
+    public function problem(): ?string
+    {
+        return $this->isAvailable() ? null : $this->problem;
     }
 
     /** HR's salaries can be read here. */

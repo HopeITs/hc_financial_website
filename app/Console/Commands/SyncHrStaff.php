@@ -20,9 +20,9 @@ class SyncHrStaff extends Command
         $result = $hr->sync();
 
         if ($result === null) {
-            $this->components->warn('HC HR cannot be read: set HR_DB_DATABASE and the other HR_DB_* values, and run the migrations.');
+            $this->components->error('HC HR cannot be read. '.$hr->problem());
 
-            return self::SUCCESS;
+            return self::FAILURE;
         }
 
         $this->components->info("HC HR: {$result['added']} added, {$result['updated']} updated, {$result['linked']} linked, {$result['stopped']} stopped, {$result['no_project']} without a project.");
