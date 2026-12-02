@@ -21,6 +21,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -384,6 +385,14 @@ class FixedAssetsScreen extends Component
             'description' => '', 'acquired_on' => CarbonImmutable::today()->toDateString(), 'cost' => '', 'currency' => 'USD', 'rate' => '',
             'salvage' => '', 'life_months' => '', 'condition' => 'new', 'notes' => '', 'count' => '1', 'serials' => '',
         ];
+    }
+
+    /** The Excel tools saved assets, warehouses or kinds (2026-12-02): show their message over the fresh list. */
+    #[On('excel-imported')]
+    public function excelImported(string $message): void
+    {
+        $this->clearFeedback();
+        $this->notice = $message;
     }
 
     /** Runs an action, showing what the service refused instead of failing. */

@@ -7,11 +7,7 @@ use App\Models\GlAccount;
 use App\Models\GlBudgetLine;
 use App\Models\Voucher;
 use App\Models\VoucherLine;
-use OpenSpout\Common\Entity\Cell;
-use OpenSpout\Common\Entity\Row;
-use OpenSpout\Common\Entity\Style\Style;
-use OpenSpout\Writer\XLSX\Entity\SheetView;
-use OpenSpout\Writer\XLSX\Writer;
+use App\Services\Excel\HopeWorkbook;
 
 /**
  * Vouchers to and from Excel (finance decision of 2026-11-20). One row per line, in columns that the import reads back
@@ -33,86 +29,62 @@ class VoucherExport
      */
     public function xlsx(array $voucherIds, bool $rtl): string
     {
-        $writer = $this->open($rtl, __('vouchers.excel.sheet_vouchers'));
-        $writer->addRow($this->headings([...VoucherImport::COLUMNS, ...self::EXTRA_COLUMNS]));
         $arabic = app()->getLocale() === 'ar';
 
-        foreach (array_chunk($voucherIds, 200) as $chunk) {
-            $vouchers = Voucher::withTrashed()->with('lines.account')->whereIn('id', $chunk)->get()->keyBy('id');
+        // The lines are read 200 vouchers at a time while the table is written.
+        $rows = function () use ($voucherIds, $arabic): \Generator {
+            foreach (array_chunk($voucherIds, 200) as $chunk) {
+                $vouchers = Voucher::withTrashed()->with('lines.account')->whereIn('id', $chunk)->get()->keyBy('id');
 
-            foreach ($chunk as $id) {
-                $voucher = $vouchers->get($id);
-                if ($voucher === null) {
-                    continue;
-                }
+                foreach ($chunk as $id) {
+                    $voucher = $vouchers->get($id);
+                    if ($voucher === null) {
+                        continue;
+                    }
 
-                foreach ($voucher->lines->sortBy('line_no') as $line) {
-                    $writer->addRow(Row::fromValues($this->line($voucher, $line, $arabic)));
+                    foreach ($voucher->lines->sortBy('line_no') as $line) {
+                        yield $this->line($voucher, $line, $arabic);
+                    }
                 }
             }
-        }
+        };
 
-        $writer->close();
-
-        return $this->path;
+        return (new HopeWorkbook($rtl))
+            ->sheet(__('vouchers.excel.sheet_vouchers'))
+            ->table($this->headings([...VoucherImport::COLUMNS, ...self::EXTRA_COLUMNS]), $rows())
+            ->save();
     }
 
     /** @return string Path of the template, a temporary file the caller sends and deletes. */
     public function template(bool $rtl): string
     {
-        $writer = $this->open($rtl, __('vouchers.excel.sheet_vouchers'));
-        $writer->addRow($this->headings(VoucherImport::COLUMNS));
-        foreach ($this->examples() as $example) {
-            $writer->addRow(Row::fromValues($example));
-        }
-
         $arabic = app()->getLocale() === 'ar';
-        $bold = (new Style)->withFontBold(true);
 
-        $accounts = $writer->addNewSheetAndMakeItCurrent();
-        $accounts->setName(mb_substr(__('vouchers.excel.sheet_accounts'), 0, 31));
-        $accounts->setSheetView((new SheetView)->withRightToLeft($rtl));
-        $writer->addRow(new Row(array_map(fn (string $heading): Cell => Cell::fromValue($heading, $bold), [
-            __('vouchers.excel.col.account'), __('vouchers.excel.col.account_name'), __('vouchers.excel.col.currency'), __('vouchers.excel.needs'),
-        ])));
-        foreach (GlAccount::query()->where('level', 'posting')->where('is_active', true)->orderBy('code')->get() as $account) {
-            $writer->addRow(Row::fromValues([$account->code, $arabic ? $account->name_ar : $account->name_en, (string) $account->currency, implode(', ', (array) $account->required_tags)]));
-        }
-
-        $lines = $writer->addNewSheetAndMakeItCurrent();
-        $lines->setName(mb_substr(__('vouchers.excel.sheet_budget_lines'), 0, 31));
-        $lines->setSheetView((new SheetView)->withRightToLeft($rtl));
-        $writer->addRow(new Row(array_map(fn (string $heading): Cell => Cell::fromValue($heading, $bold), [
-            __('vouchers.excel.col.budget_line'), __('vouchers.excel.col.project'), __('vouchers.excel.col.account'),
-        ])));
-        foreach (GlBudgetLine::query()->orderBy('key')->get() as $budgetLine) {
-            $writer->addRow(Row::fromValues([$budgetLine->key, $budgetLine->project_code, $budgetLine->account_code]));
-        }
-
-        $writer->close();
-
-        return $this->path;
+        return (new HopeWorkbook($rtl))
+            ->sheet(__('vouchers.excel.sheet_vouchers'))
+            ->table($this->headings(VoucherImport::COLUMNS), $this->examples())
+            ->sheet(__('vouchers.excel.sheet_accounts'))
+            ->table(
+                [__('vouchers.excel.col.account'), __('vouchers.excel.col.account_name'), __('vouchers.excel.col.currency'), __('vouchers.excel.needs')],
+                GlAccount::query()->where('level', 'posting')->where('is_active', true)->orderBy('code')->get()
+                    ->map(fn (GlAccount $account): array => [$account->code, $arabic ? $account->name_ar : $account->name_en, (string) $account->currency, implode(', ', (array) $account->required_tags)])->all(),
+            )
+            ->sheet(__('vouchers.excel.sheet_budget_lines'))
+            ->table(
+                [__('vouchers.excel.col.budget_line'), __('vouchers.excel.col.project'), __('vouchers.excel.col.account')],
+                GlBudgetLine::query()->orderBy('key')->get()
+                    ->map(fn (GlBudgetLine $budgetLine): array => [$budgetLine->key, $budgetLine->project_code, $budgetLine->account_code])->all(),
+            )
+            ->save();
     }
 
-    private string $path = '';
-
-    private function open(bool $rtl, string $sheet): Writer
+    /**
+     * @param  list<string>  $columns
+     * @return list<string>
+     */
+    private function headings(array $columns): array
     {
-        $this->path = (string) tempnam(sys_get_temp_dir(), 'vch');
-        $writer = new Writer;
-        $writer->openToFile($this->path);
-        $writer->getCurrentSheet()->setName(mb_substr($sheet, 0, 31));
-        $writer->getCurrentSheet()->setSheetView((new SheetView)->withRightToLeft($rtl));
-
-        return $writer;
-    }
-
-    /** @param  list<string>  $columns */
-    private function headings(array $columns): Row
-    {
-        $bold = (new Style)->withFontBold(true);
-
-        return new Row(array_map(fn (string $column): Cell => Cell::fromValue(__('vouchers.excel.col.'.$column), $bold), $columns));
+        return array_map(fn (string $column): string => __('vouchers.excel.col.'.$column), $columns);
     }
 
     /** @return list<string|float|null> */

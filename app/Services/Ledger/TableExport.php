@@ -2,12 +2,8 @@
 
 namespace App\Services\Ledger;
 
+use App\Services\Excel\HopeWorkbook;
 use Mpdf\Mpdf;
-use OpenSpout\Common\Entity\Cell;
-use OpenSpout\Common\Entity\Row;
-use OpenSpout\Common\Entity\Style\Style;
-use OpenSpout\Writer\XLSX\Entity\SheetView;
-use OpenSpout\Writer\XLSX\Writer;
 
 /**
  * Writes a report made of several tables as XLSX or PDF, in the same way StatementExport writes a statement: in Arabic
@@ -27,31 +23,32 @@ class TableExport
      */
     public function xlsx(string $title, array $lines, array $sections, bool $rtl): string
     {
-        $path = (string) tempnam(sys_get_temp_dir(), 'tbl');
-        $writer = new Writer;
-        $writer->openToFile($path);
-        $writer->getCurrentSheet()->setName(mb_substr($title, 0, 31));
-        $writer->getCurrentSheet()->setSheetView((new SheetView)->withRightToLeft($rtl));
+        // Each section is an Excel table in Hope's colours under its heading (2026-12-02).
+        return $this->part((new HopeWorkbook($rtl))->sheet($title), $title, $lines, $sections)->save();
+    }
 
-        $bold = (new Style)->withFontBold(true);
-        $writer->addRow(new Row([Cell::fromValue($title, $bold)]));
+    /**
+     * Writes one report on the current sheet of the workbook: its title and lines, then each section as a table.
+     *
+     * @param  list<string>  $lines
+     * @param  list<Section>  $sections
+     */
+    private function part(HopeWorkbook $book, string $title, array $lines, array $sections): HopeWorkbook
+    {
+        $book->title($title);
         foreach ($lines as $line) {
-            $writer->addRow(new Row([Cell::fromValue($line)]));
+            $book->line($line);
         }
 
         foreach ($sections as [$heading, $headings, $rows, $total]) {
-            $writer->addRow(new Row([]));
-            $writer->addRow(new Row([Cell::fromValue($heading, $bold)]));
-            $writer->addRow(new Row(array_map(fn (string $column) => Cell::fromValue($column, $bold), $headings)));
-            foreach ($rows as $n => $row) {
-                $style = $total && $n === count($rows) - 1 ? $bold : null;
-                $writer->addRow(new Row(array_map(fn (?string $value) => Cell::fromValue($this->isAmount($value) ? (float) $value : (string) $value, $style), $row)));
-            }
+            $book->blank()->heading($heading)->table(
+                $headings,
+                array_map(fn (array $row): array => array_map(fn (?string $value): string|float => $this->isAmount($value) ? (float) $value : (string) $value, $row), $rows),
+                $total && $rows !== [] ? [count($rows) - 1] : [],
+            );
         }
 
-        $writer->close();
-
-        return $path;
+        return $book;
     }
 
     /**
@@ -108,35 +105,13 @@ class TableExport
      */
     public function xlsxBook(array $parts, bool $rtl): string
     {
-        $path = (string) tempnam(sys_get_temp_dir(), 'tbl');
-        $writer = new Writer;
-        $writer->openToFile($path);
-        $bold = (new Style)->withFontBold(true);
+        $book = new HopeWorkbook($rtl);
 
-        foreach ($parts as $n => $part) {
-            $sheet = $n === 0 ? $writer->getCurrentSheet() : $writer->addNewSheetAndMakeItCurrent();
-            $sheet->setName(mb_substr($part['sheet'], 0, 31));
-            $sheet->setSheetView((new SheetView)->withRightToLeft($rtl));
-
-            $writer->addRow(new Row([Cell::fromValue($part['title'], $bold)]));
-            foreach ($part['lines'] as $line) {
-                $writer->addRow(new Row([Cell::fromValue($line)]));
-            }
-
-            foreach ($part['sections'] as [$heading, $headings, $rows, $total]) {
-                $writer->addRow(new Row([]));
-                $writer->addRow(new Row([Cell::fromValue($heading, $bold)]));
-                $writer->addRow(new Row(array_map(fn (string $column) => Cell::fromValue($column, $bold), $headings)));
-                foreach ($rows as $i => $row) {
-                    $style = $total && $i === count($rows) - 1 ? $bold : null;
-                    $writer->addRow(new Row(array_map(fn (?string $value) => Cell::fromValue($this->isAmount($value) ? (float) $value : (string) $value, $style), $row)));
-                }
-            }
+        foreach ($parts as $part) {
+            $this->part($book->sheet($part['sheet']), $part['title'], $part['lines'], $part['sections']);
         }
 
-        $writer->close();
-
-        return $path;
+        return $book->save();
     }
 
     /**
