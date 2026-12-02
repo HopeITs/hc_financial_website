@@ -20,7 +20,11 @@ use Livewire\Component;
 /**
  * The landing page as a desk (finance request of 2026-12-01, in the manner of HC Tracking): the day and a greeting, one
  * sentence on what needs the person today, their quick actions, then the panels they arranged (or their role's default)
- * on a twelve column grid. "Customize" moves, resizes, removes and adds panels; each change is kept at once.
+ * on a twelve column grid. Each change is kept at once.
+ *
+ * The panels are handled directly, like windows (finance feedback of 2026-12-02: no arranging mode): drag one by its
+ * grip, minimise it to a tile, enlarge it to the full width and back, drag its corner to resize it, and a "⋯" menu for
+ * the rest. One "Add" button opens a window with the panels, pages and ready layouts.
  */
 #[Layout('components.layouts.app')]
 class Home extends Component
@@ -30,12 +34,36 @@ class Home extends Component
     #[Url(as: 'city', except: '')]
     public string $city = '';
 
-    /** Whether the panels show their arranging tools. */
-    public bool $customizing = false;
+    /** Whether the "Add to my desk" window is open. */
+    public bool $adding = false;
 
-    public function customize(): void
+    public function openAdd(): void
     {
-        $this->customizing = ! $this->customizing;
+        $this->adding = true;
+    }
+
+    public function closeAdd(): void
+    {
+        $this->adding = false;
+    }
+
+    /** Gives a panel a size: a third, half, two thirds or the full width (its menu, or its corner dragged). */
+    public function setSize(Desk $desk, string $panel, string $size): void
+    {
+        if (! in_array($size, Desk::SIZES, true)) {
+            return;
+        }
+
+        $this->change($desk, __('home.desk.undo_resized', ['panel' => $this->title($panel)]), fn (array $layout): array => $this->each($layout, $panel, fn (array $entry): array => ['size' => $size] + $entry));
+    }
+
+    /** Enlarges a panel to the full width, or gives it back its usual size. */
+    public function toggleWide(Desk $desk, string $panel): void
+    {
+        $usual = str_starts_with($panel, Desk::PAGE) ? Desk::PAGE_SIZE : (Desk::PANELS[$panel]['size'] ?? 'half');
+        $current = collect($desk->layoutFor($this->user()))->firstWhere('panel', $panel)['size'] ?? $usual;
+
+        $this->setSize($desk, $panel, $current === 'full' ? ($usual === 'full' ? 'half' : $usual) : 'full');
     }
 
     /**
@@ -79,16 +107,6 @@ class Home extends Component
 
             return [...$open, ...$folded];
         });
-    }
-
-    /** Gives a panel the next size: a third, half, two thirds, the whole width, then a third again. */
-    public function resizePanel(Desk $desk, string $panel): void
-    {
-        $this->change($desk, __('home.desk.undo_resized', ['panel' => $this->title($panel)]), fn (array $layout): array => $this->each($layout, $panel, function (array $entry): array {
-            $at = array_search($entry['size'], Desk::SIZES, true);
-
-            return ['size' => Desk::SIZES[((is_int($at) ? $at : 0) + 1) % count(Desk::SIZES)]] + $entry;
-        }));
     }
 
     /** Pins a panel to the top of the desk, or lets it go back among the others. */
@@ -217,8 +235,8 @@ class Home extends Component
             'layout' => array_values(array_filter($layout, fn (array $entry): bool => ! $entry['folded'])),
             'folded' => array_values(array_filter($layout, fn (array $entry): bool => $entry['folded'])),
             'more' => array_values(array_diff($desk->available($user), $placed)),
-            'morePages' => $this->customizing ? $this->pageChoices($user, $placed) : [],
-            'ready' => $this->customizing ? array_keys($desk->readyFor($user)) : [],
+            'morePages' => $this->adding ? $this->pageChoices($user, $placed) : [],
+            'ready' => $this->adding ? array_keys($desk->readyFor($user)) : [],
             'canSave' => $desk->canSave(),
             'greeting' => $this->greeting(),
             'today' => CarbonImmutable::now()->translatedFormat('l j F Y'),

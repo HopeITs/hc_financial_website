@@ -60,14 +60,17 @@ it('greets the person and arranges their desk: move, resize, remove, add, and ba
     $page = Livewire::actingAs($fadi)->test(Home::class)
         ->assertSee(__('home.desk.morning', ['name' => $fadi->name]))
         ->assertSeeHtml('data-test="desk-panel-waiting"')
-        ->assertDontSeeHtml('data-test="desk-add"')
-        ->call('customize')
+        // The controls sit on every panel: no arranging mode to switch on first (finance feedback of 2026-12-02).
         ->assertSeeHtml('data-test="desk-tools-rates"')
+        ->assertSeeHtml('data-test="desk-corner-rates"')
+        ->assertSeeHtml('data-test="desk-add-tile"')
         ->call('removePanel', 'rates')
         ->assertDontSeeHtml('data-test="desk-panel-rates"')
+        ->call('openAdd')
+        ->assertSet('adding', true)
         ->assertSeeHtml('data-test="desk-add-rates"')
         ->call('movePanel', 'liquidity', -1)
-        ->call('resizePanel', 'liquidity');
+        ->call('setSize', 'liquidity', 'full');
 
     $layout = $desk->layoutFor($fadi);
     expect($layout[0])->toBe(['panel' => 'liquidity', 'size' => 'full', 'pinned' => false, 'folded' => false])
@@ -75,6 +78,12 @@ it('greets the person and arranges their desk: move, resize, remove, add, and ba
 
     $page->call('addPanel', 'rates');
     expect(array_column($desk->layoutFor($fadi), 'panel'))->toContain('rates');
+
+    // Enlarge and back: the square button toggles between the full width and the panel's usual size.
+    $page->call('toggleWide', 'rates');
+    expect(collect($desk->layoutFor($fadi))->firstWhere('panel', 'rates')['size'])->toBe('full');
+    $page->call('toggleWide', 'rates')->call('setSize', 'rates', 'huge');
+    expect(collect($desk->layoutFor($fadi))->firstWhere('panel', 'rates')['size'])->toBe('third');
 
     $page->call('resetDesk');
     expect($desk->layoutFor($fadi))->toBe($desk->defaultFor($fadi));
@@ -85,7 +94,6 @@ it('pins a panel to the top, folds one into a tile, and drags one to a new place
     $desk = app(Desk::class);
 
     $page = Livewire::actingAs($fadi)->test(Home::class)
-        ->call('customize')
         ->call('togglePin', 'funding')
         ->call('toggleFold', 'rates')
         ->assertSeeHtml('data-test="desk-unfold-rates"')
@@ -131,7 +139,7 @@ it('puts a ready layout on the desk, and Undo brings back the one before', funct
     expect($desk->readyFor($fadi))->toHaveKey('approvals');
 
     Livewire::actingAs($fadi)->test(Home::class)
-        ->call('customize')
+        ->call('openAdd')
         ->assertSeeHtml('data-test="desk-ready-approvals"')
         ->call('applyLayout', 'approvals')
         ->assertSeeHtml('data-test="desk-undo"')

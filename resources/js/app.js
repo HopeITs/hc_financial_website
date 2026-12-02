@@ -1,5 +1,6 @@
 import './theme-color';
 import './install-app';
+import './desk-resize';
 import './theme-transition';
 import './form-fields';
 import './modal-shell';
