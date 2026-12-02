@@ -126,5 +126,6 @@ return [
         'form_hint' => 'This employee comes from HC HR: their name, position, currency and state change there. Choose their project here; their pay is taken from HR when HR\'s salaries can be read.',
         'contract_until' => 'Contract until :date',
         'choose_project' => 'Choose the project',
+        'problem_title' => 'Why the link does not work (send this to IT):',
     ],
 ];

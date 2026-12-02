@@ -301,6 +301,8 @@ class PayrollScreen extends Component
             'hr' => $this->tab === 'staff' ? [
                 'linked' => ($hr = app(HrStaff::class))->isAvailable(),
                 'salaries' => $hr->readsSalaries(),
+                // Why the link does not work, for those who manage the register to pass on to IT (2026-12-02).
+                'problem' => $user->canOnScreen('payroll', ScreenAction::Edit) ? $hr->problem() : null,
                 'last' => $hr->lastSync()?->timezone(config('app.timezone'))->format('d/m/Y H:i'),
             ] : null,
             'editingFromHr' => $this->staffEditing !== '' && $this->staffEditing !== 'new' && (StaffMember::query()->find((int) $this->staffEditing)?->fromHr() ?? false),

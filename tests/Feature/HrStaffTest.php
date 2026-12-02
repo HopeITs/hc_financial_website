@@ -159,4 +159,10 @@ it('tells IT which of HR\'s tables or columns it cannot read', function () {
 
     expect(app(HrStaff::class)->problem())->toContain('"positions" cannot be read');
     $this->artisan('hr:sync-staff')->assertFailed();
+
+    // The register shows the same reason, to pass on to IT.
+    $manager = User::query()->findOrFail(createFinanceUser('Fadi', 'secret pass', RoleId::FinancialManager->name, RoleId::FinancialManager->value));
+    Livewire::actingAs($manager)->withQueryParams(['tab' => 'staff'])->test(PayrollScreen::class)
+        ->assertSeeHtml('data-test="hr-problem"')
+        ->assertSee('cannot be read');
 });
