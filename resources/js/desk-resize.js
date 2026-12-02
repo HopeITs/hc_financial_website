@@ -16,8 +16,8 @@ document.addEventListener('alpine:init', () => {
         preview: size,
 
         start(event) {
-            const grid = this.$el.closest('[data-desk-grid]');
-            const box = this.$el.getBoundingClientRect();
+            const grid = this.$root.closest('[data-desk-grid]');
+            const box = this.$root.getBoundingClientRect();
 
             if (! grid) {
                 return;
@@ -26,7 +26,7 @@ document.addEventListener('alpine:init', () => {
             event.preventDefault();
             this.resizing = true;
             const width = grid.getBoundingClientRect().width;
-            const rtl = getComputedStyle(this.$el).direction === 'rtl';
+            const rtl = getComputedStyle(this.$root).direction === 'rtl';
 
             const move = (moving) => {
                 const span = rtl ? box.right - moving.clientX : moving.clientX - box.left;

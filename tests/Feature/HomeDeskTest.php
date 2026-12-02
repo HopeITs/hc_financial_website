@@ -62,6 +62,9 @@ it('greets the person and arranges their desk: move, resize, remove, add, and ba
         ->assertSeeHtml('data-test="desk-panel-waiting"')
         // The controls sit on every panel: no arranging mode to switch on first (finance feedback of 2026-12-02).
         ->assertSeeHtml('data-test="desk-tools-rates"')
+        // Each panel's header bar is its drag handle, and the panel names itself for the drag script.
+        ->assertSeeHtml('data-desk-panel="rates"')
+        ->assertSeeHtml('data-desk-handle')
         ->assertSeeHtml('data-test="desk-corner-rates"')
         ->assertSeeHtml('data-test="desk-add-tile"')
         ->call('removePanel', 'rates')
