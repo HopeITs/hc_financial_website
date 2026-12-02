@@ -16,6 +16,7 @@ use App\Services\Payroll\HrStaff;
 use App\Services\Payroll\Payrolls;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -57,6 +58,58 @@ class PayrollScreen extends Component
 
     /** @var array<string, string> */
     public array $staff = [];
+
+    /*
+     * The staff list's search, filters, order and grouping (finance request of 2026-12-02). Kept in the address, so a
+     * reload or a shared link shows the same list.
+     */
+    #[Url(as: 'q', except: '')]
+    public string $staffSearch = '';
+
+    #[Url(as: 'project', except: '')]
+    public string $staffProject = '';
+
+    /** `active`, `inactive` or '' for both. */
+    #[Url(as: 'state', except: '')]
+    public string $staffState = '';
+
+    /** `hr`, `here` (entered in finance) or '' for both. */
+    #[Url(as: 'source', except: '')]
+    public string $staffSource = '';
+
+    #[Url(as: 'currency', except: '')]
+    public string $staffCurrency = '';
+
+    /** `name`, `employee_id`, `project`, `position`, `basic_pay` or `contract_ends_on`. */
+    #[Url(as: 'sort', except: 'name')]
+    public string $staffSort = 'name';
+
+    #[Url(as: 'dir', except: 'asc')]
+    public string $staffDir = 'asc';
+
+    /** '' (no groups), `project`, `position`, `currency`, `state` or `source`. */
+    #[Url(as: 'group', except: '')]
+    public string $staffGroup = '';
+
+    public const STAFF_SORTS = ['name', 'employee_id', 'project', 'position', 'basic_pay', 'contract_ends_on'];
+
+    public const STAFF_GROUPS = ['project', 'position', 'currency', 'state', 'source'];
+
+    /** Orders the list by a column; the same column again turns the order around. */
+    public function sortStaff(string $column): void
+    {
+        if (! in_array($column, self::STAFF_SORTS, true)) {
+            return;
+        }
+
+        $this->staffDir = $this->staffSort === $column && $this->staffDir === 'asc' ? 'desc' : 'asc';
+        $this->staffSort = $column;
+    }
+
+    public function clearStaffFilters(): void
+    {
+        $this->reset('staffSearch', 'staffProject', 'staffState', 'staffSource', 'staffCurrency', 'staffSort', 'staffDir', 'staffGroup');
+    }
 
     public ?string $notice = null;
 
@@ -297,7 +350,10 @@ class PayrollScreen extends Component
             'projects' => GlProject::query()
                 ->when(($limit = auth()->user() instanceof User ? app(ProjectAccess::class)->limitedTo(auth()->user()) : null) !== null, fn ($query) => $query->whereIn('code', $limit ?? []))
                 ->orderBy('code')->get()->mapWithKeys(fn (GlProject $project): array => [$project->code => $project->code.' · '.$project->name])->all(),
-            'members' => $this->tab === 'staff' ? StaffMember::query()->orderByDesc('active')->orderBy('project_code')->orderBy('name')->get() : collect(),
+            'members' => $members = $this->tab === 'staff' ? $this->staffList() : collect(),
+            'staffGroups' => $this->tab === 'staff' ? $this->staffGroups($members) : [],
+            'staffTotal' => $this->tab === 'staff' ? StaffMember::query()->count() : 0,
+            'staffPositions' => $this->tab === 'staff' ? StaffMember::query()->whereNotNull('position')->where('position', '!=', '')->distinct()->orderBy('position')->pluck('position')->all() : [],
             'hr' => $this->tab === 'staff' ? [
                 'linked' => ($hr = app(HrStaff::class))->isAvailable(),
                 'salaries' => $hr->readsSalaries(),
@@ -314,6 +370,68 @@ class PayrollScreen extends Component
                 ? $vouchers->cashAccounts()->filter(fn ($account): bool => $account->currency === $current->pay_currency)->map(fn ($account): string => $account->code.' · '.($arabic ? $account->name_ar : $account->name_en))->all()
                 : [],
         ]);
+    }
+
+    /**
+     * The staff register as searched, filtered and ordered on the screen.
+     *
+     * @return Collection<int, StaffMember>
+     */
+    private function staffList(): Collection
+    {
+        $term = trim($this->staffSearch);
+        $sort = in_array($this->staffSort, self::STAFF_SORTS, true) ? $this->staffSort : 'name';
+        $column = $sort === 'project' ? 'project_code' : $sort;
+        $direction = $this->staffDir === 'desc' ? 'desc' : 'asc';
+
+        return StaffMember::query()
+            ->when($term !== '', fn ($query) => $query->where(fn ($inner) => $inner
+                ->where('name', 'like', '%'.$term.'%')
+                ->orWhere('position', 'like', '%'.$term.'%')
+                ->orWhere('project_code', 'like', '%'.$term.'%')
+                ->orWhere('employee_id', 'like', $term.'%')))
+            ->when($this->staffProject === '-', fn ($query) => $query->where('project_code', ''))
+            ->when($this->staffProject !== '' && $this->staffProject !== '-', fn ($query) => $query->where('project_code', $this->staffProject))
+            ->when($this->staffState !== '', fn ($query) => $query->where('active', $this->staffState === 'active'))
+            ->when($this->staffSource === 'hr', fn ($query) => $query->whereNotNull('hr_employee_id'))
+            ->when($this->staffSource === 'here', fn ($query) => $query->whereNull('hr_employee_id'))
+            ->when($this->staffCurrency !== '', fn ($query) => $query->where('currency', $this->staffCurrency))
+            ->orderBy($column, $direction)
+            ->orderBy('name')
+            ->get();
+    }
+
+    /**
+     * The list in groups, each with its count and its pay per currency; one group without a heading when not grouped.
+     *
+     * @param  Collection<int, StaffMember>  $members
+     * @return list<array{key: string, label: string, members: Collection<int, StaffMember>, pay: array<string, string>}>
+     */
+    private function staffGroups(Collection $members): array
+    {
+        $group = in_array($this->staffGroup, self::STAFF_GROUPS, true) ? $this->staffGroup : '';
+        $label = fn (StaffMember $member): string => match ($group) {
+            'project' => $member->project_code === '' ? __('payroll.hr.choose_project') : $member->project_code,
+            'position' => (string) ($member->position ?: __('payroll.staff_tools.no_position')),
+            'currency' => $member->currency,
+            'state' => $member->active ? __('payroll.staff_tools.active') : __('payroll.staff_tools.inactive'),
+            'source' => $member->fromHr() ? __('payroll.staff_tools.from_hr') : __('payroll.staff_tools.from_here'),
+            default => '',
+        };
+
+        $groups = $members->groupBy($label);
+        if ($group !== '') {
+            $groups = $groups->sortKeys(SORT_NATURAL | SORT_FLAG_CASE);
+        }
+
+        return $groups->map(fn (Collection $theirs, string $key): array => [
+            'key' => md5($key),
+            'label' => $key,
+            'members' => $theirs->values(),
+            'pay' => $theirs->where('active', true)->groupBy('currency')
+                ->map(fn (Collection $same): string => array_reduce($same->pluck('basic_pay')->all(), fn (string $sum, mixed $pay): string => bcadd($sum, (string) $pay, 2), '0.00'))
+                ->sortKeys()->all(),
+        ])->values()->all();
     }
 
     private function load(Payroll $payroll): void
