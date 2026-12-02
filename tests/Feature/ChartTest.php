@@ -51,21 +51,24 @@ it('shows one account with its rules, tags and the accounts below it', function 
         ->assertSee('Fund source');
 });
 
-it('puts only the chart tree in the sidebar and the other groups in the top bar', function () {
+it('puts the whole menu at the side, the chart of accounts under the accounting, and none of it in the top bar', function () {
+    // Finance request of 2026-12-02: the menu moved to the side; the chart's tree stays on its own page.
     $html = $this->actingAs(chartUser())->get('/chart')->getContent();
 
-    expect($html)->toContain('data-test="chart-tree"')
+    expect($html)->toContain('data-test="side-menu"')
         ->and($html)->toContain('data-test="menu-entries"')
         ->and($html)->toContain('data-test="menu-reports"')
-        ->and($html)->not->toContain('data-test="menu-chart"');
+        ->and($html)->toContain('data-test="menu-link-chart"')
+        ->and($html)->not->toContain('data-test="menu-chart"')
+        ->and($html)->not->toContain('class="mega"');
 });
 
-it('has an arrow to hide the chart tree and one to show it again, remembered before the first paint', function () {
+it('has an arrow to fold the menu to a rail and one to open it again, remembered before the first paint', function () {
     $html = $this->actingAs(chartUser())->get('/chart')->getContent();
 
     expect($html)->toContain('data-test="tree-close"')
         ->and($html)->toContain('data-test="tree-open"')
-        ->and($html)->toContain(__('chart.close_tree'))
+        ->and($html)->toContain(__('navigation.menu.fold'))
         ->and($html)->toContain("localStorage.getItem('sidebar-collapsed')");
 });
 
