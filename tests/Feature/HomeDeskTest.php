@@ -142,6 +142,15 @@ it('puts a ready layout on the desk, and Undo brings back the one before', funct
         ->and($desk->isDefault($fadi))->toBeTrue();
 });
 
+it('gives every loading panel one root tag, as Livewire needs (it failed on the server when it began with @if)', function () {
+    foreach (['headline', 'recent', 'tracking'] as $panel) {
+        $html = trim(view('components.home.panel-placeholder', ['panel' => $panel])->render());
+
+        expect($html)->toStartWith('<div data-test="home-panel-placeholder">')
+            ->and($html)->toEndWith('</div>');
+    }
+});
+
 it('never puts on a desk a panel the role may not see', function () {
     $emp = deskUser(RoleId::Employee, 'Emp');
 
