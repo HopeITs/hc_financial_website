@@ -9,6 +9,7 @@
     $pagePrefix = \App\Services\Home\Desk::PAGE;
     $panelTitle = fn (string $panel): string => str_starts_with($panel, $pagePrefix) ? __('navigation.screens.'.substr($panel, strlen($pagePrefix))) : __('home.desk.panels.'.$panel);
     $panelIcon = fn (string $panel): string => \App\Services\Home\Desk::PANELS[$panel]['icon'] ?? 'squares-2x2';
+    $sizeNames = collect(\App\Services\Home\Desk::SIZES)->mapWithKeys(fn (string $size): array => [$size => __('home.desk.sizes.'.$size)])->all();
 @endphp
 <div class="flex flex-col gap-8 px-4 pb-12 lg:px-8" data-test="home-desk">
     <x-ui.report-loading />
@@ -21,12 +22,7 @@
                 <h1 class="text-3xl font-extrabold leading-tight text-secondary-dark sm:text-4xl dark:text-ink">{{ $greeting }}</h1>
                 <livewire:home-panels panel="headline" :key="'home-headline'" />
             </div>
-            <div class="flex items-center gap-2">
-                @if ($customizing)
-                    <x-ui.button size="sm" tone="ghost" icon="arrow-uturn-left" wire:click="resetDesk" wire:confirm="{{ __('home.desk.reset_confirm') }}" data-test="desk-reset">{{ __('home.desk.reset') }}</x-ui.button>
-                @endif
-                <x-ui.button size="sm" :tone="$customizing ? 'primary' : 'secondary'" :icon="$customizing ? 'check' : 'squares-2x2'" wire:click="customize" data-test="desk-customize">{{ $customizing ? __('home.desk.done') : __('home.desk.customize') }}</x-ui.button>
-            </div>
+            <x-ui.button size="sm" icon="plus" wire:click="openAdd" data-test="desk-open-add">{{ __('home.desk.add') }}</x-ui.button>
         </div>
 
         @if ($actions !== [])
@@ -42,108 +38,71 @@
         @endif
     </section>
 
-    {{-- While arranging: how it works, the ready layouts, and the pages that can sit on the desk as cards. --}}
-    @if ($customizing)
-        <section class="flex flex-col gap-4 rounded-2xl border border-dashed border-secondary-light p-5 dark:border-line-strong" data-test="desk-customize-sheet">
-            <p class="text-sm text-secondary-medium dark:text-ink-muted" role="note" data-test="desk-hint">
-                {{ $canSave ? __('home.desk.customize_hint') : __('home.desk.cannot_save') }}
-            </p>
-
-            @if ($ready !== [])
-                <div class="flex flex-col gap-2" data-test="desk-ready">
-                    <h2 class="text-xs font-extrabold uppercase tracking-widest text-secondary-medium rtl:text-sm rtl:tracking-normal dark:text-ink-muted">{{ __('home.desk.ready_title') }}</h2>
-                    <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                        @foreach ($ready as $key)
-                            <div wire:key="ready-{{ $key }}" class="flex flex-col items-start gap-2 rounded-xl border border-secondary-soft bg-white px-4 py-3 dark:border-line dark:bg-surface-1">
-                                <span class="text-xs text-secondary-medium dark:text-ink-muted">{{ __('home.desk.ready_hint.'.$key) }}</span>
-                                <x-ui.button size="sm" icon="squares-plus" wire:click="applyLayout('{{ $key }}')" data-test="desk-ready-{{ $key }}">{{ __('home.desk.ready.'.$key) }}</x-ui.button>
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
-            @endif
-
-            @if ($more !== [])
-                <div class="flex flex-col gap-2" data-test="desk-add">
-                    <h2 class="text-xs font-extrabold uppercase tracking-widest text-secondary-medium rtl:text-sm rtl:tracking-normal dark:text-ink-muted">{{ trans_choice('home.desk.more', count($more), ['count' => count($more)]) }}</h2>
-                    <div class="flex flex-wrap gap-2">
-                        @foreach ($more as $panel)
-                            <x-ui.button size="sm" :icon="$panelIcon($panel)" wire:click="addPanel('{{ $panel }}')" wire:key="add-{{ $panel }}" data-test="desk-add-{{ $panel }}">{{ $panelTitle($panel) }}</x-ui.button>
-                        @endforeach
-                    </div>
-                </div>
-            @endif
-
-            @if ($morePages !== [])
-                <details class="group" data-test="desk-pages">
-                    <summary class="cursor-pointer text-xs font-extrabold uppercase tracking-widest text-secondary-medium rtl:text-sm rtl:tracking-normal dark:text-ink-muted">{{ __('home.desk.pages_title') }}</summary>
-                    <p class="mt-2 text-xs text-secondary-medium dark:text-ink-muted">{{ __('home.desk.pages_hint') }}</p>
-                    <div class="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                        @foreach ($morePages as $group => $screens)
-                            <div class="flex flex-col gap-1.5" wire:key="pages-{{ $group }}">
-                                <span class="text-xs font-bold text-secondary-dark dark:text-ink">{{ __('navigation.groups.'.$group) }}</span>
-                                <div class="flex flex-wrap gap-1.5">
-                                    @foreach ($screens as $screen)
-                                        <x-ui.button size="xs" icon="plus" wire:click="addPage('{{ $screen }}')" wire:key="page-{{ $screen }}" data-test="desk-page-{{ $screen }}">{{ __('navigation.screens.'.$screen) }}</x-ui.button>
-                                    @endforeach
-                                </div>
-                            </div>
-                        @endforeach
-                    </div>
-                </details>
-            @endif
-        </section>
-    @endif
-
-    {{-- The desk: the person's panels on twelve columns, each loading by itself. A link of the top menu dropped here becomes a page card. --}}
+    {{--
+        The desk: the person's panels on twelve columns, each loading by itself. Each panel is handled directly, like a
+        window: its controls show when the pointer is over it (always on touch screens): the grip drags it, "−" folds it
+        into a tile, the square enlarges it to the full width and back, "⋯" holds the rest, and its corner resizes it.
+        A link of the top menu dropped here becomes a page card.
+    --}}
     <div
         x-data="{ over: false }"
         x-on:dragover="if ($event.dataTransfer.types.includes('text/uri-list')) { $event.preventDefault(); over = true }"
         x-on:dragleave.self="over = false"
         x-on:drop="if ($event.dataTransfer.types.includes('text/uri-list')) { $event.preventDefault(); over = false; $wire.addPageFromUrl($event.dataTransfer.getData('text/uri-list')) }"
         x-bind:class="over ? 'outline-2 outline-dashed outline-offset-8 outline-primary rounded-2xl' : ''"
-        class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
-        @if ($customizing) wire:sort="sortPanels" @endif
+        class="grid grid-cols-1 items-start gap-x-5 gap-y-8 lg:grid-cols-12"
+        wire:sort="sortPanels"
+        data-desk-grid
         data-test="desk-grid"
     >
         @foreach ($layout as $i => $entry)
             @php($panel = $entry['panel'])
-            <section wire:key="desk-{{ $panel }}" @if ($customizing) wire:sort:item="{{ $panel }}" @endif @class(['flex min-w-0 flex-col gap-2', $spans[$entry['size']] ?? 'lg:col-span-12']) data-test="desk-panel-{{ $panel }}">
-                @if ($customizing)
-                    <div class="flex items-center justify-between gap-2 rounded-xl bg-secondary-soft/50 px-2 py-1.5 dark:bg-surface-2" data-test="desk-tools-{{ $panel }}">
-                        <span class="flex min-w-0 items-center gap-1.5 text-sm font-bold text-secondary-dark dark:text-ink">
-                            <x-ui.button size="sm" tone="ghost" icon="arrows-up-down" wire:sort:handle class="cursor-grab active:cursor-grabbing" :aria-label="__('home.desk.drag')" :tooltip="__('home.desk.drag')" />
-
-                            <span class="truncate">{{ $panelTitle($panel) }}</span>
-                            <span class="shrink-0 text-xs font-normal text-secondary-medium dark:text-ink-muted">· {{ __('home.desk.sizes.'.$entry['size']) }}</span>
-                            @if ($entry['pinned'])
-                                <flux:badge size="sm" color="red">{{ __('home.desk.pinned') }}</flux:badge>
-                            @endif
-                        </span>
-                        <span class="flex shrink-0 items-center gap-0.5">
+            <section
+                wire:key="desk-{{ $panel }}"
+                wire:sort:item="{{ $panel }}"
+                x-data="deskResize({{ \Illuminate\Support\Js::from($panel) }}, {{ \Illuminate\Support\Js::from($entry['size']) }})"
+                x-bind:class="resizing ? 'rounded-2xl ring-2 ring-primary ring-offset-4 dark:ring-offset-surface-0' : ''"
+                @class(['group relative flex min-w-0 flex-col', $spans[$entry['size']] ?? 'lg:col-span-12'])
+                data-test="desk-panel-{{ $panel }}"
+            >
+                {{-- The panel's controls, on its top edge. --}}
+                <div class="absolute -top-4 end-4 z-20 flex items-center gap-0.5 rounded-full border border-secondary-soft bg-white px-1 py-0.5 opacity-0 shadow-card transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 dark:border-line dark:bg-surface-2" data-test="desk-tools-{{ $panel }}">
+                    @if ($entry['pinned'])
+                        <flux:icon name="bookmark" variant="micro" class="mx-1 size-3.5 text-primary dark:text-brand-text" :title="__('home.desk.pinned')" />
+                    @endif
+                    <x-ui.button size="xs" tone="ghost" icon="bars-3" wire:sort:handle class="cursor-grab rounded-full! active:cursor-grabbing" :aria-label="__('home.desk.drag')" :tooltip="__('home.desk.drag')" data-test="desk-drag-{{ $panel }}" />
+                    <x-ui.button size="xs" tone="ghost" icon="minus" wire:click="toggleFold('{{ $panel }}')" class="rounded-full!" :aria-label="__('home.desk.fold')" :tooltip="__('home.desk.fold')" data-test="desk-fold-{{ $panel }}" />
+                    <x-ui.button size="xs" tone="ghost" :icon="$entry['size'] === 'full' ? 'arrows-pointing-in' : 'stop'" wire:click="toggleWide('{{ $panel }}')" class="rounded-full!" :aria-label="$entry['size'] === 'full' ? __('home.desk.narrow') : __('home.desk.wide')" :tooltip="$entry['size'] === 'full' ? __('home.desk.narrow') : __('home.desk.wide')" data-test="desk-wide-{{ $panel }}" />
+                    <flux:dropdown position="bottom" align="end">
+                        <x-ui.button size="xs" tone="ghost" icon="ellipsis-horizontal" class="rounded-full!" :aria-label="__('home.desk.more_actions')" data-test="desk-menu-{{ $panel }}" />
+                        <flux:menu>
+                            <flux:menu.heading>{{ __('home.desk.size') }}</flux:menu.heading>
+                            @foreach ($sizeNames as $size => $sizeName)
+                                <flux:menu.item wire:click="setSize('{{ $panel }}', '{{ $size }}')" :icon="$entry['size'] === $size ? 'check' : 'minus'" data-test="desk-size-{{ $panel }}-{{ $size }}">{{ $sizeName }}</flux:menu.item>
+                            @endforeach
+                            <flux:menu.separator />
+                            <flux:menu.item wire:click="togglePin('{{ $panel }}')" :icon="$entry['pinned'] ? 'bookmark-slash' : 'bookmark'" data-test="desk-pin-{{ $panel }}">{{ $entry['pinned'] ? __('home.desk.unpin') : __('home.desk.pin') }}</flux:menu.item>
                             @if ($i > 0)
-                                <x-ui.button size="sm" tone="ghost" icon="arrow-up" wire:click="movePanel('{{ $panel }}', -1)" :aria-label="__('home.desk.move_up')" data-test="desk-up-{{ $panel }}" />
+                                <flux:menu.item wire:click="movePanel('{{ $panel }}', -1)" icon="arrow-up" data-test="desk-up-{{ $panel }}">{{ __('home.desk.move_up') }}</flux:menu.item>
                             @endif
                             @if ($i < count($layout) - 1)
-                                <x-ui.button size="sm" tone="ghost" icon="arrow-down" wire:click="movePanel('{{ $panel }}', 1)" :aria-label="__('home.desk.move_down')" data-test="desk-down-{{ $panel }}" />
+                                <flux:menu.item wire:click="movePanel('{{ $panel }}', 1)" icon="arrow-down" data-test="desk-down-{{ $panel }}">{{ __('home.desk.move_down') }}</flux:menu.item>
                             @endif
-                            <x-ui.button size="sm" tone="ghost" :icon="$entry['pinned'] ? 'bookmark-slash' : 'bookmark'" wire:click="togglePin('{{ $panel }}')" :aria-label="$entry['pinned'] ? __('home.desk.unpin') : __('home.desk.pin')" data-test="desk-pin-{{ $panel }}" />
-                            <x-ui.button size="sm" tone="ghost" icon="chevron-double-down" wire:click="toggleFold('{{ $panel }}')" :aria-label="__('home.desk.fold')" data-test="desk-fold-{{ $panel }}" />
-                            <x-ui.button size="sm" tone="ghost" icon="arrows-pointing-out" wire:click="resizePanel('{{ $panel }}')" :aria-label="__('home.desk.resize')" data-test="desk-resize-{{ $panel }}" />
-                            <x-ui.button size="sm" tone="ghost" icon="x-mark" wire:click="removePanel('{{ $panel }}')" :aria-label="__('home.desk.remove')" data-test="desk-remove-{{ $panel }}" />
-                        </span>
-                    </div>
-                @endif
+                            <flux:menu.separator />
+                            <flux:menu.item wire:click="removePanel('{{ $panel }}')" icon="x-mark" variant="danger" data-test="desk-remove-{{ $panel }}">{{ __('home.desk.remove') }}</flux:menu.item>
+                        </flux:menu>
+                    </flux:dropdown>
+                </div>
 
                 @if (str_starts_with($panel, $pagePrefix))
                     @php($screen = substr($panel, strlen($pagePrefix)))
-                    <a href="{{ route(\App\Support\Navigation::routeName($screen)) }}" wire:navigate class="group flex h-full min-h-28 flex-col justify-between gap-3 rounded-2xl border border-secondary-soft bg-white p-5 shadow-card transition-shadow hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-primary dark:border-line dark:bg-surface-1 dark:shadow-raised" data-test="desk-page-card-{{ $screen }}">
+                    <a href="{{ route(\App\Support\Navigation::routeName($screen)) }}" wire:navigate class="group/card flex h-full min-h-28 flex-col justify-between gap-3 rounded-2xl border border-secondary-soft bg-white p-5 shadow-card transition-shadow hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-primary dark:border-line dark:bg-surface-1 dark:shadow-raised" data-test="desk-page-card-{{ $screen }}">
                         <span class="flex items-start justify-between gap-3">
                             <span class="flex min-w-0 flex-col gap-1">
                                 <span class="text-xs font-bold uppercase tracking-widest text-secondary-light rtl:tracking-normal dark:text-ink-faint">{{ __('navigation.groups.'.(\App\Support\Navigation::groupOf($screen) ?? 'home')) }}</span>
                                 <span class="text-base font-extrabold text-secondary-dark dark:text-ink">{{ __('navigation.screens.'.$screen) }}</span>
                             </span>
-                            <flux:icon name="arrow-up-right" variant="mini" class="size-5 shrink-0 text-primary transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 rtl:-scale-x-100 dark:text-brand-text" />
+                            <flux:icon name="arrow-up-right" variant="mini" class="size-5 shrink-0 text-primary transition-transform group-hover/card:-translate-y-0.5 group-hover/card:translate-x-0.5 rtl:-scale-x-100 dark:text-brand-text" />
                         </span>
                         @if (\Illuminate\Support\Facades\Lang::has('navigation.descriptions.'.$screen))
                             <span class="line-clamp-2 text-sm text-secondary-medium dark:text-ink-muted">{{ __('navigation.descriptions.'.$screen) }}</span>
@@ -220,14 +179,25 @@
                             @break
                     @endswitch
                 @endif
+
+                {{-- The corner: drag it to resize the panel (wide screens only; the desk is one column on phones). --}}
+                <span
+                    x-on:pointerdown="start($event)"
+                    class="absolute -bottom-2 -end-2 z-20 hidden size-5 cursor-ew-resize items-center justify-center rounded-full border border-secondary-soft bg-white text-secondary-medium opacity-0 shadow-card transition-opacity group-hover:opacity-100 lg:flex dark:border-line dark:bg-surface-2 dark:text-ink-muted"
+                    title="{{ __('home.desk.resize') }}"
+                    aria-hidden="true"
+                    data-test="desk-corner-{{ $panel }}"
+                >
+                    <flux:icon name="chevron-up-down" variant="micro" class="size-3 rotate-90" />
+                </span>
+                <span x-show="resizing" x-cloak x-text="{{ \Illuminate\Support\Js::from($sizeNames) }}[preview]" class="absolute top-3 start-1/2 z-30 -translate-x-1/2 rounded-full bg-secondary-dark px-3 py-1 text-xs font-bold text-white rtl:translate-x-1/2 dark:bg-ink dark:text-surface-0"></span>
             </section>
         @endforeach
 
-        @if ($layout === [] && $folded === [])
-            <div class="lg:col-span-12">
-                <x-ui.empty-state icon="squares-2x2" :heading="__('home.desk.empty')" :body="__('home.desk.empty_hint')" data-test="desk-empty" />
-            </div>
-        @endif
+        {{-- Add to the desk: always the last cell. --}}
+        <div class="flex min-h-28 items-center justify-center rounded-2xl border-2 border-dashed border-secondary-soft lg:col-span-6 2xl:col-span-4 dark:border-line" data-test="desk-add-tile">
+            <x-ui.button tone="ghost" icon="plus" wire:click="openAdd" data-test="desk-add-tile-button">{{ __('home.desk.add') }}</x-ui.button>
+        </div>
     </div>
 
     {{-- Folded panels: small tiles at the end of the desk; one click opens a panel again. --}}
@@ -241,6 +211,61 @@
             </div>
         </section>
     @endif
+
+    {{-- The "Add to my desk" window: panels, ready layouts, pages, and back to the role's layout. --}}
+    <x-ui.modal wire:model.self="adding" size="lg" :title="__('home.desk.add_title')" :description="$canSave ? __('home.desk.add_hint') : __('home.desk.cannot_save')" close="closeAdd" data-test="desk-add-window">
+        <div class="flex flex-col gap-6">
+            <div class="flex flex-col gap-2" data-test="desk-add">
+                <h3 class="text-xs font-extrabold uppercase tracking-widest text-secondary-medium rtl:text-sm rtl:tracking-normal dark:text-ink-muted">{{ __('home.desk.panels_title') }}</h3>
+                @if ($more === [])
+                    <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('home.desk.all_panels_on') }}</p>
+                @else
+                    <div class="flex flex-wrap gap-2">
+                        @foreach ($more as $panel)
+                            <x-ui.button size="sm" :icon="$panelIcon($panel)" wire:click="addPanel('{{ $panel }}')" wire:key="add-{{ $panel }}" data-test="desk-add-{{ $panel }}">{{ $panelTitle($panel) }}</x-ui.button>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            @if ($ready !== [])
+                <div class="flex flex-col gap-2" data-test="desk-ready">
+                    <h3 class="text-xs font-extrabold uppercase tracking-widest text-secondary-medium rtl:text-sm rtl:tracking-normal dark:text-ink-muted">{{ __('home.desk.ready_title') }}</h3>
+                    <div class="grid gap-2 sm:grid-cols-2">
+                        @foreach ($ready as $key)
+                            <div wire:key="ready-{{ $key }}" class="flex flex-col items-start gap-2 rounded-xl border border-secondary-soft px-4 py-3 dark:border-line">
+                                <span class="text-xs text-secondary-medium dark:text-ink-muted">{{ __('home.desk.ready_hint.'.$key) }}</span>
+                                <x-ui.button size="sm" icon="squares-plus" wire:click="applyLayout('{{ $key }}')" data-test="desk-ready-{{ $key }}">{{ __('home.desk.ready.'.$key) }}</x-ui.button>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            @if ($morePages !== [])
+                <div class="flex flex-col gap-2" data-test="desk-pages">
+                    <h3 class="text-xs font-extrabold uppercase tracking-widest text-secondary-medium rtl:text-sm rtl:tracking-normal dark:text-ink-muted">{{ __('home.desk.pages_title') }}</h3>
+                    <p class="text-xs text-secondary-medium dark:text-ink-muted">{{ __('home.desk.pages_hint') }}</p>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        @foreach ($morePages as $group => $screens)
+                            <div class="flex flex-col gap-1.5" wire:key="pages-{{ $group }}">
+                                <span class="text-xs font-bold text-secondary-dark dark:text-ink">{{ __('navigation.groups.'.$group) }}</span>
+                                <div class="flex flex-wrap gap-1.5">
+                                    @foreach ($screens as $screen)
+                                        <x-ui.button size="xs" icon="plus" wire:click="addPage('{{ $screen }}')" wire:key="page-{{ $screen }}" data-test="desk-page-{{ $screen }}">{{ __('navigation.screens.'.$screen) }}</x-ui.button>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            <div class="border-t border-secondary-soft pt-4 dark:border-line">
+                <x-ui.button size="sm" tone="ghost" icon="arrow-uturn-left" wire:click="resetDesk" wire:confirm="{{ __('home.desk.reset_confirm') }}" data-test="desk-reset">{{ __('home.desk.reset') }}</x-ui.button>
+            </div>
+        </div>
+    </x-ui.modal>
 
     {{-- Undo for the last change, for a few seconds. --}}
     @if ($undo !== null)
