@@ -437,3 +437,39 @@ it('keeps an archive agreement for review only: no approval and no instalments',
     expect($contract->refresh()->isApproved())->toBeFalse()
         ->and($contract->instalments()->count())->toBe(0);
 });
+
+it('shows every project together and each project on its own tab, its lines folded by category or account', function () {
+    $contract = cbAgreement();
+    ContractProject::query()->where('contract_id', $contract->id)->update(['amount' => '6000']);
+    ContractProject::query()->create(['contract_id' => $contract->id, 'project_code' => 'OUT', 'amount' => '4000']);
+    $budgets = app(ContractBudgets::class);
+    $setup = cbUser(RoleId::Accountant, 'Setup');
+    $budgets->add($contract, 'EDU', 'Teachers', '5101', '5000', $setup, 'form', 'Personnel');
+    $budgets->add($contract, 'EDU', 'Nurses', '5101', '1000', $setup, 'form', 'Personnel');
+    $budgets->add($contract, 'OUT', 'Rent', '5201', '4000', $setup);
+
+    $page = Livewire::actingAs(cbUser(RoleId::Accountant, 'Ann'))->test(ContractBudget::class, ['contractId' => $contract->id])
+        ->assertViewHas('current', 'all')
+        ->assertSeeHtml('data-test="budget-all"')
+        ->assertSeeHtml('data-test="budget-project-EDU"')
+        ->assertSeeHtml('data-test="budget-project-OUT"')
+        ->assertViewHas('overall', fn (array $overall): bool => $overall['share'] === '10000.00' && $overall['total'] === '10000.00')
+        ->assertViewHas('allGroups', fn (array $groups): bool => array_column($groups, 'label') === ['Personnel', __('contracts.budget_no_category')]
+            && $groups[0]['budget'] === '6000.00' && count($groups[0]['lines']) === 2);
+
+    $page->call('showProject', 'OUT')
+        ->assertViewHas('current', 'OUT')
+        ->assertSet('lineProject', 'OUT')
+        ->assertSeeHtml('data-test="budget-OUT"')
+        ->assertDontSeeHtml('data-test="spent-EDU|Teachers"')
+        ->assertSeeHtml('data-test="spent-OUT|Rent"')
+        ->set('lineName', 'Water')->set('lineAccount', '5201')->set('lineAmount', '10')
+        ->call('addLine')
+        ->assertHasNoErrors();
+
+    expect(GlBudgetLine::query()->find('OUT|Water'))->not->toBeNull();
+
+    $page->call('showProject', 'EDU')
+        ->set('groupBy', 'account')
+        ->assertViewHas('sections', fn ($sections) => array_column($sections->first()['groups'], 'code') === ['5101']);
+});

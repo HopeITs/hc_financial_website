@@ -23,7 +23,9 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
@@ -76,12 +78,47 @@ class ContractBudget extends Component
     /** @var array{project: string, name: string, account: string, amount: string, category: string} */
     public array $edit = ['project' => '', 'name' => '', 'account' => '', 'amount' => '', 'category' => ''];
 
+    /**
+     * The budget on view (finance feedback of 2026-12-02): one project's code, or 'all' for every project together.
+     * Empty picks the one project of a one-project agreement, else all of them.
+     */
+    #[Url(as: 'budget', except: '')]
+    public string $view = '';
+
+    /** How the lines are folded into groups: by the donor's budget category, or by expense account. */
+    public string $groupBy = 'category';
+
     public function mount(int $contractId, ProjectAccess $access): void
     {
         Gate::authorize('screen', ['contracts', 'view']);
         abort_unless(Contract::query()->whereKey($contractId)->visibleTo($access->limitedTo($this->user()))->exists(), 404);
 
         $this->contractId = $contractId;
+    }
+
+    /** Opens a project's tab (or 'all'): a new line and an Excel budget then go to that project. */
+    public function showProject(string $code): void
+    {
+        $this->view = $code;
+        $this->editKey = '';
+        $this->resetValidation();
+
+        if ($code !== 'all') {
+            $this->lineProject = $code;
+            if ($this->importRows === []) {
+                $this->importProject = $code;
+            }
+        }
+    }
+
+    public function updatedView(string $code): void
+    {
+        $this->showProject($code);
+    }
+
+    public function updatedGroupBy(string $groupBy): void
+    {
+        $this->groupBy = in_array($groupBy, ['category', 'account'], true) ? $groupBy : 'category';
     }
 
     public function addLine(ContractBudgets $budgets): void
@@ -341,6 +378,10 @@ class ContractBudget extends Component
     {
         $contract = $this->contract()->load('projects.project');
         $codes = $contract->projects->pluck('project_code')->all();
+        // Without budget categories in the database, the lines fold by expense account.
+        if (! app(ContractBudgets::class)->hasCategories()) {
+            $this->groupBy = 'account';
+        }
         $lines = GlBudgetLine::query()->with('account')->whereIn('project_code', $codes)->orderBy('project_code')->orderBy('name')->get()->groupBy('project_code');
         $spent = $actuals->spentByLine($contract, $lines->flatten()->pluck('key')->all());
         $received = $actuals->receivedByProject($contract);
@@ -358,9 +399,28 @@ class ContractBudget extends Component
                 'balanced' => bccomp($total, (string) $share->amount, 2) === 0,
                 'spent' => $projectSpent,
                 'remaining' => bcsub($total, $projectSpent, 2),
+                'used' => $this->percent($projectSpent, $total),
                 'received' => $received[$share->project_code] ?? '0.00',
+                'groups' => $this->groups($projectLines, $spent),
             ];
         });
+
+        $current = in_array($this->view, $codes, true) ? $this->view : (count($codes) === 1 && $this->view !== 'all' ? $codes[0] : 'all');
+        if ($current !== 'all' && $this->lineProject === '') {
+            $this->lineProject = $current;
+        }
+        if ($current !== 'all' && $this->importProject === '') {
+            $this->importProject = $current;
+        }
+
+        $overall = [
+            'share' => $sum($contract->projects->pluck('amount')->all()),
+            'total' => $sum($sections->pluck('total')->all()),
+            'spent' => $sum($sections->pluck('spent')->all()),
+            'received' => $sum($sections->pluck('received')->all()),
+        ];
+        $overall['remaining'] = bcsub($overall['total'], $overall['spent'], 2);
+        $overall['used'] = $this->percent($overall['spent'], $overall['total']);
 
         $chosen = array_filter($this->importRows, fn (array $row): bool => (bool) ($row['include'] ?? false));
         $importTotal = $sum(array_map(fn (array $row): string => is_numeric($row['amount'] ?? null) ? (string) $row['amount'] : '0', $chosen));
@@ -371,6 +431,10 @@ class ContractBudget extends Component
             'used' => $lines->flatten()->mapWithKeys(fn (GlBudgetLine $line): array => [$line->key => $line->key === $this->editKey && app(ContractBudgets::class)->isUsed($line)])->all(),
             'contract' => $contract,
             'sections' => $sections,
+            'current' => $current,
+            'overall' => $overall,
+            'allGroups' => $this->groups($lines->flatten(), $spent),
+            'projectNames' => $sections->mapWithKeys(fn (array $section): array => [$section['share']->project_code => (string) $section['share']->project?->name])->all(),
             'importTotal' => $importTotal,
             'importShare' => $importShare,
             'importMatches' => bccomp($importTotal, $importShare, 2) === 0,
@@ -397,6 +461,64 @@ class ContractBudget extends Component
             ->orderBy('code')->get(['code', 'name_en', 'name_ar'])
             ->mapWithKeys(fn (GlAccount $account): array => [$account->code => $account->code.' · '.($arabic ? $account->name_ar : $account->name_en)])
             ->all();
+    }
+
+    /**
+     * Folds budget lines into groups, like the chart of accounts: by the donor's category (lines without one last) or by
+     * expense account, each with its budget, spent and remaining, and each line with its own.
+     *
+     * @param  Collection<int, GlBudgetLine>  $lines
+     * @param  array<string, string>  $spent  line key => spent
+     * @return list<array{key: string, label: string, code: string, budget: string, spent: string, remaining: string, used: int, over: bool, lines: list<array{line: GlBudgetLine, spent: string, remaining: string, used: int, over: bool, search: string}>}>
+     */
+    private function groups(Collection $lines, array $spent): array
+    {
+        $arabic = app()->getLocale() === 'ar';
+        $byAccount = $this->groupBy === 'account';
+        $groups = [];
+
+        foreach ($lines as $line) {
+            $accountName = (string) ($arabic ? $line->account?->name_ar : $line->account?->name_en);
+            $category = trim((string) $line->category);
+            $key = $byAccount ? (string) $line->account_code : ($category === '' ? "\u{FFFF}" : mb_strtolower($category));
+
+            $groups[$key] ??= [
+                'key' => md5($key),
+                'label' => $byAccount ? $accountName : ($category === '' ? __('contracts.budget_no_category') : $category),
+                'code' => $byAccount ? (string) $line->account_code : '',
+                'budget' => '0.00', 'spent' => '0.00', 'lines' => [],
+            ];
+
+            $lineSpent = (string) ($spent[$line->key] ?? '0.00');
+            $groups[$key]['budget'] = bcadd($groups[$key]['budget'], (string) $line->budget, 2);
+            $groups[$key]['spent'] = bcadd($groups[$key]['spent'], $lineSpent, 2);
+            $groups[$key]['lines'][] = [
+                'line' => $line,
+                'spent' => $lineSpent,
+                'remaining' => bcsub((string) $line->budget, $lineSpent, 2),
+                'used' => $this->percent($lineSpent, (string) $line->budget),
+                'over' => bccomp($lineSpent, (string) $line->budget, 2) > 0,
+                'search' => mb_strtolower(implode(' ', [$line->name, $line->account_code, $accountName, $category, $line->project_code])),
+            ];
+        }
+
+        ksort($groups, SORT_NATURAL | SORT_FLAG_CASE);
+
+        return array_values(array_map(fn (array $group): array => $group + [
+            'remaining' => bcsub($group['budget'], $group['spent'], 2),
+            'used' => $this->percent($group['spent'], $group['budget']),
+            'over' => bccomp($group['spent'], $group['budget'], 2) > 0,
+        ], $groups));
+    }
+
+    /** How much of a budget is spent, as a whole percentage from 0 to 100 (for the bars). */
+    private function percent(string $spent, string $budget): int
+    {
+        if (bccomp($budget, '0', 2) <= 0) {
+            return bccomp($spent, '0', 2) > 0 ? 100 : 0;
+        }
+
+        return (int) max(0, min(100, round((float) bcdiv(bcmul($spent, '100', 4), $budget, 4))));
     }
 
     /** The agreement, while its budget may change: by the preparing roles, until the agreement is ended or cancelled. */

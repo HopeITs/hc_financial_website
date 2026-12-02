@@ -15,6 +15,7 @@
 @import './loader.css';
 @import './operations.css';
 @import './desk.css';
+@import './budget.css';
 
 /* flux.css already scans Flux's own stubs; these are the app's views and Laravel's pagination views. */
 @source '../views';

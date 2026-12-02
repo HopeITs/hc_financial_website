@@ -1,0 +1,225 @@
+/*
+ * An agreement's budget folded like the chart of accounts (finance feedback of 2026-12-02): compact rows of a group
+ * (category or account) and its lines, the amounts in fixed columns, and a thin bar of how much is spent.
+ */
+
+@layer components {
+    .budget-tree {
+        overflow: hidden;
+        border: 1px solid var(--color-secondary-soft);
+        border-radius: 0.75rem;
+    }
+
+    .dark .budget-tree {
+        border-color: var(--color-line);
+    }
+
+    .budget-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) repeat(3, minmax(6.5rem, 8rem)) 7rem;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.4rem 0.75rem;
+        font-size: 0.875rem;
+    }
+
+    /* On a phone the amounts move under the name, two to a line. */
+    @media (max-width: 47.99rem) {
+        .budget-row {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.25rem 0.75rem;
+        }
+
+        .budget-row > :first-child {
+            grid-column: 1 / -1;
+        }
+
+        .budget-head {
+            display: none;
+        }
+
+        /* Each amount names itself, since the column headings are hidden. */
+        .budget-row > [data-label] {
+            display: flex;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .budget-row > [data-label]::before {
+            content: attr(data-label);
+            font-size: 0.75rem;
+            color: var(--color-secondary-medium);
+        }
+    }
+
+    .budget-head {
+        background: var(--color-surface-2);
+        font-size: 0.6875rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--color-secondary-medium);
+    }
+
+    [dir='rtl'] .budget-head {
+        font-size: 0.75rem;
+        letter-spacing: 0;
+    }
+
+    .dark .budget-head {
+        color: var(--color-ink-muted);
+    }
+
+    .budget-group + .budget-group,
+    .budget-tree > .budget-group-row + .budget-group-row {
+        border-top: 1px solid var(--color-secondary-soft);
+    }
+
+    .dark .budget-group + .budget-group,
+    .dark .budget-tree > .budget-group-row + .budget-group-row {
+        border-color: var(--color-line);
+    }
+
+    .budget-group-row {
+        cursor: pointer;
+        user-select: none;
+        transition: background-color 0.15s;
+    }
+
+    .budget-group-row:hover,
+    .budget-group-row:focus-visible {
+        background: var(--color-surface-2);
+        outline: none;
+    }
+
+    /* A line sits under its group, indented like a sub-account. */
+    .budget-line {
+        padding-inline-start: 2.25rem;
+        border-top: 1px dashed var(--color-secondary-soft);
+    }
+
+    .dark .budget-line {
+        border-color: var(--color-line);
+    }
+
+    .budget-line:hover {
+        background: var(--color-surface-2);
+    }
+
+    .budget-edit {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        padding: 0.75rem 0.75rem 0.75rem 2.25rem;
+        border-top: 1px dashed var(--color-secondary-soft);
+        background: var(--color-surface-2);
+    }
+
+    .budget-count,
+    .budget-tag {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        border-radius: 9999px;
+        background: var(--color-secondary-soft);
+        padding: 0 0.45rem;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: var(--color-secondary-dark);
+    }
+
+    .dark .budget-count,
+    .dark .budget-tag {
+        background: var(--color-surface-2);
+        color: var(--color-ink);
+    }
+
+    .budget-used {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.4rem;
+        font-size: 0.75rem;
+        font-variant-numeric: tabular-nums;
+        color: var(--color-secondary-medium);
+    }
+
+    /* The bar: green while within budget, red once a line spends more than it has. */
+    .budget-bar {
+        width: 3.5rem;
+        height: 0.375rem;
+        flex-shrink: 0;
+        overflow: hidden;
+        border: 0;
+        border-radius: 9999px;
+        background: var(--color-secondary-soft);
+        appearance: none;
+        color: var(--color-status-good);
+    }
+
+    .budget-bar::-webkit-progress-bar {
+        background: var(--color-secondary-soft);
+        border-radius: 9999px;
+    }
+
+    .budget-bar::-webkit-progress-value {
+        background: var(--color-status-good);
+        border-radius: 9999px;
+    }
+
+    .budget-bar::-moz-progress-bar {
+        background: var(--color-status-good);
+        border-radius: 9999px;
+    }
+
+    .budget-bar-over::-webkit-progress-value {
+        background: var(--color-status-critical);
+    }
+
+    .budget-bar-over::-moz-progress-bar {
+        background: var(--color-status-critical);
+    }
+
+    .dark .budget-bar,
+    .dark .budget-bar::-webkit-progress-bar {
+        background: var(--color-line);
+    }
+
+    /* The totals above a budget: small labelled figures in a row. */
+    .budget-summary {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+        gap: 0.5rem;
+    }
+
+    .budget-summary > div {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+        border-radius: 0.625rem;
+        background: var(--color-surface-2);
+        padding: 0.5rem 0.75rem;
+        font-weight: 700;
+        color: var(--color-secondary-dark);
+    }
+
+    .dark .budget-summary > div {
+        color: var(--color-ink);
+    }
+
+    .budget-summary > div > span:first-child {
+        font-size: 0.6875rem;
+        font-weight: 700;
+        color: var(--color-secondary-medium);
+    }
+
+    .dark .budget-summary > div > span:first-child {
+        color: var(--color-ink-muted);
+    }
+
+    .budget-summary-bar .budget-bar {
+        width: 100%;
+        margin-top: 0.375rem;
+    }
+}
