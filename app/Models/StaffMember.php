@@ -32,7 +32,15 @@ class StaffMember extends Model
     protected $fillable = [
         'employee_id', 'hr_employee_id', 'hr_contract_id', 'name', 'position', 'project_code', 'basic_pay', 'currency',
         'contract_starts_on', 'contract_ends_on', 'pay_basis', 'active', 'hr_synced_at',
+        'hr_program_id', 'hr_city_id', 'hr_center_id', 'project_source', 'project_options', 'project_review',
     ];
+
+    /** How the project was chosen (2026-12-02): a link of HR's place, HC Tracking's agreements, or by hand. */
+    public const SOURCE_LINK = 'link';
+
+    public const SOURCE_TRACKING = 'tracking';
+
+    public const SOURCE_MANUAL = 'manual';
 
     protected function casts(): array
     {
@@ -40,6 +48,11 @@ class StaffMember extends Model
             'employee_id' => 'integer',
             'hr_employee_id' => 'integer',
             'hr_contract_id' => 'integer',
+            'hr_program_id' => 'integer',
+            'hr_city_id' => 'integer',
+            'hr_center_id' => 'integer',
+            'project_options' => 'array',
+            'project_review' => 'boolean',
             'basic_pay' => 'decimal:2',
             'contract_starts_on' => 'date',
             'contract_ends_on' => 'date',
@@ -52,5 +65,11 @@ class StaffMember extends Model
     public function fromHr(): bool
     {
         return $this->hr_employee_id !== null;
+    }
+
+    /** The project follows HR's place by itself: none yet, or found by a link or by HC Tracking. */
+    public function projectFollowsHr(): bool
+    {
+        return $this->project_code === '' || in_array($this->project_source, [self::SOURCE_LINK, self::SOURCE_TRACKING], true);
     }
 }

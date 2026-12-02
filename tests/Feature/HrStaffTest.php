@@ -2,8 +2,13 @@
 
 use App\Enums\RoleId;
 use App\Livewire\PayrollScreen;
+use App\Models\Contract;
+use App\Models\ContractProject;
+use App\Models\Donor;
+use App\Models\GlProject;
 use App\Models\StaffMember;
 use App\Models\User;
+use App\Services\Payroll\HrProjects;
 use App\Services\Payroll\HrStaff;
 use App\Services\Payroll\Payrolls;
 use Illuminate\Database\Schema\Blueprint;
@@ -29,6 +34,9 @@ beforeEach(function () {
     (require database_path('migrations/2026_11_25_100000_create_payroll_tables.php'))->up();
     (require database_path('migrations/2026_11_25_110000_create_project_revenues.php'))->up();
     (require database_path('migrations/2026_12_07_090000_add_hr_link_to_staff.php'))->up();
+    (require database_path('migrations/2026_12_08_090000_add_hr_places_and_project_links.php'))->up();
+    (require database_path('migrations/2026_12_04_090000_add_programs_and_archive_to_agreements.php'))->up();
+    (require database_path('migrations/2026_12_05_090000_add_tracking_link_to_contracts.php'))->up();
     seedChartWithTestProjects();
     Cache::flush();
 
@@ -49,7 +57,24 @@ beforeEach(function () {
         $table->id();
         $table->string('title_en');
         $table->string('title_ar');
+        $table->unsignedBigInteger('program_id')->nullable();
+        $table->unsignedBigInteger('city_id')->nullable();
+        $table->unsignedBigInteger('center_id')->nullable();
     });
+    $schema->create('programs', function (Blueprint $table) {
+        $table->id();
+        $table->string('name');
+    });
+    foreach (['cities', 'centers'] as $named) {
+        $schema->create($named, function (Blueprint $table) {
+            $table->id();
+            $table->string('name_en');
+            $table->string('name_ar');
+        });
+    }
+    DB::connection('hr')->table('programs')->insert(['id' => 7, 'name' => 'Study Zone']);
+    DB::connection('hr')->table('cities')->insert(['id' => 2, 'name_en' => 'Aleppo', 'name_ar' => 'حلب']);
+    DB::connection('hr')->table('centers')->insert(['id' => 5, 'name_en' => 'Azizieh', 'name_ar' => 'العزيزية']);
     $schema->create('contracts', function (Blueprint $table) {
         $table->id();
         $table->unsignedBigInteger('employee_id');
@@ -69,12 +94,13 @@ beforeEach(function () {
     $this->encrypt = fn (string $amount): string => (new Encrypter($key, 'AES-256-CBC'))->encryptString($amount);
 });
 
-function hrEmployee(int $id, string $en, string $ar, string $position, ?string $salary, array $contract = []): void
+/** @param array{program_id?: int, city_id?: int, center_id?: int|null} $place where the position is in HR */
+function hrEmployee(int $id, string $en, string $ar, string $position, ?string $salary, array $contract = [], array $place = []): void
 {
     [$firstEn, $lastEn] = explode(' ', $en);
     [$firstAr, $lastAr] = explode(' ', $ar);
     DB::connection('hr')->table('employees')->insert(['id' => $id, 'first_name_en' => $firstEn, 'last_name_en' => $lastEn, 'first_name_ar' => $firstAr, 'last_name_ar' => $lastAr]);
-    $positionId = DB::connection('hr')->table('positions')->insertGetId(['title_en' => $position, 'title_ar' => $position]);
+    $positionId = DB::connection('hr')->table('positions')->insertGetId(['title_en' => $position, 'title_ar' => $position] + $place);
     DB::connection('hr')->table('contracts')->insert($contract + [
         'employee_id' => $id, 'position_id' => $positionId, 'type' => 1, 'start_date' => now()->subMonths(3)->toDateString(),
         'end_date' => now()->addMonths(9)->toDateString(), 'salary' => $salary, 'currency' => 2, 'salary_per' => 1,
@@ -166,4 +192,105 @@ it('tells IT which of HR\'s tables or columns it cannot read', function () {
     Livewire::actingAs($manager)->withQueryParams(['tab' => 'staff'])->test(PayrollScreen::class)
         ->assertSeeHtml('data-test="hr-problem"')
         ->assertSee('cannot be read');
+});
+
+/**
+ * HC Tracking as the `tracking` connection reads it: agreement 10 (proposal 1) and 11 (proposal 2) both run Study
+ * Zone (HR program 7) in Aleppo (HR city 2), the first only at the Azizieh center (5). Here, agreement 10 is on
+ * project F2F and 11 on SZ, both projects in Aleppo.
+ */
+function hrTracking(): void
+{
+    config(['database.connections.tracking' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => false]]);
+    DB::purge('tracking');
+    $schema = Schema::connection('tracking');
+    $schema->create('donor_proposal', function (Blueprint $table) {
+        $table->id();
+        $table->unsignedBigInteger('proposal_id');
+    });
+    $schema->create('proposal_locations', function (Blueprint $table) {
+        $table->id();
+        $table->unsignedBigInteger('proposal_id');
+        $table->unsignedBigInteger('city_id');
+        $table->unsignedBigInteger('program_id')->nullable();
+    });
+    $schema->create('proposal_location_centers', function (Blueprint $table) {
+        $table->unsignedBigInteger('proposal_location_id');
+        $table->unsignedBigInteger('center_id');
+    });
+    $tracking = DB::connection('tracking');
+    $tracking->table('donor_proposal')->insert([['id' => 10, 'proposal_id' => 1], ['id' => 11, 'proposal_id' => 2]]);
+    $tracking->table('proposal_locations')->insert([['id' => 100, 'proposal_id' => 1, 'city_id' => 2, 'program_id' => 7], ['id' => 200, 'proposal_id' => 2, 'city_id' => 2, 'program_id' => 7]]);
+    $tracking->table('proposal_location_centers')->insert(['proposal_location_id' => 100, 'center_id' => 5]);
+
+    GlProject::query()->whereIn('code', ['F2F', 'SZ'])->update(['city' => 'Aleppo']);
+    $donor = Donor::query()->create(['code' => 'CARPL', 'name_en' => 'Caritas', 'name_ar' => 'كاريتاس', 'type' => 'church_agency', 'country' => 'Poland', 'currency' => 'EUR', 'is_active' => true]);
+    foreach ([10 => 'F2F', 11 => 'SZ'] as $agreement => $project) {
+        $contract = Contract::query()->create([
+            'number' => 'CON-'.$agreement, 'donor_id' => $donor->id, 'title' => 'Study Zone '.$agreement, 'starts_on' => '2026-01-01', 'ends_on' => '2027-12-31',
+            'currency' => 'EUR', 'amount' => '1000', 'fixed_rate' => '1.15', 'restriction' => 'restricted', 'status' => 'draft', 'created_by' => 1, 'tracking_agreement_id' => $agreement,
+        ]);
+        ContractProject::query()->create(['contract_id' => $contract->id, 'project_code' => $project, 'amount' => '1000']);
+    }
+}
+
+it('puts an employee from HR on the project that HC Tracking gives their program, city and center', function () {
+    hrTracking();
+    // At the Azizieh center both agreements run: two projects to choose from. In another center only agreement 11.
+    hrEmployee(5, 'Joseph Haddad', 'يوسف حداد', 'Teacher', ($this->encrypt)('1000'), [], ['program_id' => 7, 'city_id' => 2, 'center_id' => 5]);
+    hrEmployee(6, 'Rana Khoury', 'رنا خوري', 'Teacher', ($this->encrypt)('600'), [], ['program_id' => 7, 'city_id' => 2, 'center_id' => 9]);
+
+    app(HrStaff::class)->sync();
+
+    $joseph = StaffMember::query()->where('hr_employee_id', 5)->firstOrFail();
+    $rana = StaffMember::query()->where('hr_employee_id', 6)->firstOrFail();
+    expect($rana->project_code)->toBe('SZ')
+        ->and($rana->project_source)->toBe(StaffMember::SOURCE_TRACKING)
+        ->and($joseph->project_code)->toBe('')
+        ->and($joseph->project_options)->toBe(['F2F', 'SZ']);
+
+    // Choosing one of the two keeps it chosen by hand.
+    $manager = User::query()->findOrFail(createFinanceUser('Fadi', 'secret pass', RoleId::FinancialManager->name, RoleId::FinancialManager->value));
+    Livewire::actingAs($manager)->withQueryParams(['tab' => 'staff'])->test(PayrollScreen::class)
+        ->assertSeeHtml('data-test="choose-'.$joseph->id.'-F2F"')
+        ->call('chooseProject', $joseph->id, 'F2F')
+        ->assertSee(__('payroll.links.chosen', ['name' => $joseph->name, 'project' => 'F2F']));
+
+    expect($joseph->refresh()->project_code)->toBe('F2F')
+        ->and($joseph->project_source)->toBe(StaffMember::SOURCE_MANUAL);
+
+    // HR moves Joseph to the other center: his project chosen by hand stays, marked for a look.
+    DB::connection('hr')->table('positions')->where('id', DB::connection('hr')->table('contracts')->where('employee_id', 5)->value('position_id'))->update(['center_id' => 9]);
+    Cache::flush();
+    app()->forgetInstance(HrProjects::class);
+    app(HrStaff::class)->sync();
+
+    expect($joseph->refresh()->project_code)->toBe('F2F')
+        ->and($joseph->project_review)->toBeTrue()
+        ->and($joseph->project_options)->toBe(['SZ']);
+});
+
+it('puts every employee of an HR place linked by hand on its project, before HC Tracking', function () {
+    hrTracking();
+    hrEmployee(6, 'Rana Khoury', 'رنا خوري', 'Teacher', ($this->encrypt)('600'), [], ['program_id' => 7, 'city_id' => 2, 'center_id' => 9]);
+    app(HrStaff::class)->sync();
+    $manager = User::query()->findOrFail(createFinanceUser('Fadi', 'secret pass', RoleId::FinancialManager->name, RoleId::FinancialManager->value));
+
+    Livewire::actingAs($manager)->withQueryParams(['tab' => 'staff'])->test(PayrollScreen::class)
+        ->call('openLinks')
+        ->assertSeeHtml('data-test="hr-links"')
+        ->assertSee('Study Zone')
+        ->assertSee('Aleppo')
+        ->set('placeLinks.7|2|9', 'F2F')
+        ->call('saveLink', '7|2|9')
+        ->assertSee(trans_choice('payroll.links.saved', 1, ['count' => 1, 'project' => 'F2F']));
+
+    $rana = StaffMember::query()->where('hr_employee_id', 6)->firstOrFail();
+    expect($rana->project_code)->toBe('F2F')
+        ->and($rana->project_source)->toBe(StaffMember::SOURCE_LINK);
+
+    // The link holds at the next reading of HR too.
+    app()->forgetInstance(HrProjects::class);
+    app(HrStaff::class)->sync();
+    expect($rana->refresh()->project_code)->toBe('F2F');
 });

@@ -87,9 +87,70 @@
                 </div>
             @endif
             @if ($hr['linked'] && $canEdit)
-                <x-ui.button size="sm" icon="arrow-path" wire:click="syncHr" wire:loading.attr="disabled" wire:target="syncHr" data-test="sync-hr">{{ __('payroll.hr.sync') }}</x-ui.button>
+                <span class="flex flex-wrap gap-2">
+                    <x-ui.button size="sm" icon="link" wire:click="openLinks" data-test="open-links">{{ __('payroll.links.open') }}</x-ui.button>
+                    <x-ui.button size="sm" icon="arrow-path" wire:click="syncHr" wire:loading.attr="disabled" wire:target="syncHr" data-test="sync-hr">{{ __('payroll.hr.sync') }}</x-ui.button>
+                </span>
             @endif
         </div>
+
+        {{--
+            The places of HR (a program in a city, at a center) and the finance project of each (finance request of
+            2026-12-02): HC Tracking's agreements give most of them; one linked here wins, for all its employees.
+        --}}
+        @if ($showLinks)
+            <x-ui.panel :title="__('payroll.links.title')" :subtitle="__('payroll.links.hint')" :count="count($places)" data-test="hr-links">
+                <x-slot:toolbar>
+                    <x-ui.button size="sm" tone="ghost" icon="x-mark" wire:click="closeLinks">{{ __('payroll.cancel') }}</x-ui.button>
+                </x-slot:toolbar>
+                <x-ui.scroll-table :paginate="false">
+                    <table class="fin-table">
+                        <thead>
+                            <tr>
+                                <th>{{ __('payroll.links.program') }}</th>
+                                <th>{{ __('payroll.links.city') }}</th>
+                                <th>{{ __('payroll.links.center') }}</th>
+                                <th class="fin-num">{{ __('payroll.links.people') }}</th>
+                                <th>{{ __('payroll.links.from_tracking') }}</th>
+                                <th>{{ __('payroll.links.project') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($places as $place)
+                                <tr wire:key="place-{{ $place['key'] }}" data-test="place-{{ $place['key'] }}">
+                                    <td>{{ $placeNames['programs'][$place['program']] ?? '#'.$place['program'] }}</td>
+                                    <td>{{ $placeNames['cities'][$place['city']] ?? '#'.$place['city'] }}</td>
+                                    <td>{{ $place['center'] !== null ? ($placeNames['centers'][$place['center']] ?? '#'.$place['center']) : __('payroll.links.any_center') }}</td>
+                                    <td class="fin-num">{{ $place['people'] }}</td>
+                                    <td>
+                                        @if ($place['found'] === [])
+                                            <span class="text-secondary-medium dark:text-ink-muted">—</span>
+                                        @else
+                                            {{ implode(' · ', $place['found']) }}
+                                        @endif
+                                    </td>
+                                    <td>
+                                        <div class="flex min-w-72 items-end gap-2">
+                                            <div class="flex-1">
+                                                <x-ui.form-select wire:model="placeLinks.{{ $place['key'] }}" :label="__('payroll.links.project')" :placeholder="__('payroll.links.none')" searchable data-test="link-{{ $place['key'] }}">
+                                                    <option value="">{{ __('payroll.links.none') }}</option>
+                                                    @foreach ($projects as $code => $label)
+                                                        <option value="{{ $code }}">{{ $label }}</option>
+                                                    @endforeach
+                                                </x-ui.form-select>
+                                            </div>
+                                            <x-ui.button size="sm" tone="primary" icon="check" wire:click="saveLink('{{ $place['key'] }}')" data-test="save-link-{{ $place['key'] }}">{{ __('payroll.save') }}</x-ui.button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="6" class="fin-empty">{{ __('payroll.links.empty') }}</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </x-ui.scroll-table>
+            </x-ui.panel>
+        @endif
 
         <x-ui.panel :title="__('payroll.staff_title')" :subtitle="__('payroll.staff_hint')" :count="$members->count()">
             <x-slot:toolbar>
@@ -208,6 +269,20 @@
                                             <flux:badge size="sm" color="amber" data-test="no-project-{{ $member->id }}">{{ __('payroll.hr.choose_project') }}</flux:badge>
                                         @else
                                             {{ $member->project_code }}
+                                            @if (in_array($member->project_source, ['link', 'tracking'], true))
+                                                <span class="block text-xs text-secondary-medium dark:text-ink-muted" data-test="project-source-{{ $member->id }}">{{ __('payroll.links.source.'.$member->project_source) }}</span>
+                                            @endif
+                                        @endif
+                                        @if ($member->project_review)
+                                            <flux:badge size="sm" color="amber" class="mt-1" data-test="project-review-{{ $member->id }}">{{ __('payroll.links.review') }}</flux:badge>
+                                        @endif
+                                        {{-- The projects found for the employee's place in HR: one click chooses one. --}}
+                                        @if ($canEdit && ($member->project_code === '' || $member->project_review) && ! empty($member->project_options))
+                                            <span class="mt-1 flex flex-wrap gap-1" data-test="project-options-{{ $member->id }}">
+                                                @foreach ($member->project_options as $option)
+                                                    <x-ui.button size="xs" icon="check" wire:click="chooseProject({{ $member->id }}, @js($option))" data-test="choose-{{ $member->id }}-{{ $option }}">{{ $option }}</x-ui.button>
+                                                @endforeach
+                                            </span>
                                         @endif
                                     </td>
                                     <td class="fin-num"><x-money :amount="$member->basic_pay" :currency="$member->currency" /></td>
