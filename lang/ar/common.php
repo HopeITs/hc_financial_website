@@ -2,6 +2,7 @@
 
 return [
     'app_name' => 'Hope Center Finance',
+    'install_app' => 'تثبيت كتطبيق',
     'breadcrumb' => 'مسار التنقل',
     'appearance' => 'المظهر',
     'copyright_notice' => '© :year - مركز الأمل المسيحي - المالية',
