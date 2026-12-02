@@ -106,6 +106,13 @@
                         {{ __('shortcuts.title') }}
                     </flux:menu.item>
 
+                    {{-- Install as an app (2026-12-02): shown only while the browser offers it. --}}
+                    <div x-data="{ state: window.hcFinanceApp?.state() ?? 'unavailable' }" x-on:hc-app-install-change.window="state = $event.detail" x-show="state === 'available'" x-cloak class="contents">
+                        <flux:menu.item icon="arrow-down-tray" x-on:click="window.hcFinanceApp.install()" class="w-full cursor-pointer" data-test="install-app">
+                            {{ __('common.install_app') }}
+                        </flux:menu.item>
+                    </div>
+
                     <flux:menu.separator />
 
                     <form method="POST" action="{{ route('logout') }}" class="w-full">

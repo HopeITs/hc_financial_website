@@ -2,6 +2,7 @@
 
 return [
     'app_name' => 'Hope Center Finance',
+    'install_app' => 'Install as an app',
     'breadcrumb' => 'Breadcrumb',
     'appearance' => 'Appearance',
     'copyright_notice' => '© :year - Hope Center - Finance',
