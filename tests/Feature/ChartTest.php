@@ -69,7 +69,7 @@ it('has an arrow to fold the menu to a rail and one to open it again, remembered
     expect($html)->toContain('data-test="tree-close"')
         ->and($html)->toContain('data-test="tree-open"')
         ->and($html)->toContain(__('navigation.menu.fold'))
-        ->and($html)->toContain("localStorage.getItem('sidebar-collapsed')");
+        ->and($html)->toContain("localStorage.getItem('menu-collapsed')");
 });
 
 it('opens the chart for the roles that have it and refuses the others', function () {
