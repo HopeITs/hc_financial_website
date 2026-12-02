@@ -48,6 +48,9 @@ class HrStaff
 
     private ?Encrypter $salaries = null;
 
+    /** The projects of HR's places, found once per reading of HR. */
+    private ?HrProjects $projects = null;
+
     private bool $salariesResolved = false;
 
     /** Why HR cannot be read, for IT (finance report of 2026-12-02): null while it can. */
@@ -72,7 +75,7 @@ class HrStaff
             return $this->reachable = false;
         }
 
-        foreach (['employees' => ['id', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar', 'is_active', 'record_status'], 'contracts' => ['id', 'employee_id', 'position_id', 'type', 'start_date', 'end_date', 'terminated_at', 'is_active', 'salary', 'currency', 'salary_per'], 'positions' => ['id', 'title_en', 'title_ar']] as $table => $columns) {
+        foreach (['employees' => ['id', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar', 'is_active', 'record_status'], 'contracts' => ['id', 'employee_id', 'position_id', 'type', 'start_date', 'end_date', 'terminated_at', 'is_active', 'salary', 'currency', 'salary_per'], 'positions' => ['id', 'title_en', 'title_ar', 'program_id', 'city_id', 'center_id']] as $table => $columns) {
             try {
                 $this->db()->table($table)->limit(1)->get($columns);
             } catch (Throwable $e) {
@@ -126,6 +129,7 @@ class HrStaff
         }
 
         $now = now();
+        $this->projects = null;
         $summary = ['added' => 0, 'updated' => 0, 'linked' => 0, 'stopped' => 0, 'no_project' => 0, 'salary_kept' => 0];
         $seen = [];
 
@@ -145,6 +149,8 @@ class HrStaff
             } else {
                 $summary['salary_kept']++;
             }
+
+            $values += $this->project($member, $employee);
 
             if ($member === null) {
                 StaffMember::query()->create($values + [
@@ -192,6 +198,7 @@ class HrStaff
             ->get([
                 'contracts.id', 'contracts.employee_id', 'contracts.start_date', 'contracts.end_date', 'contracts.terminated_at',
                 'contracts.is_active', 'contracts.salary', 'contracts.currency', 'contracts.salary_per', 'positions.title_en', 'positions.title_ar',
+                'positions.program_id', 'positions.city_id', 'positions.center_id',
             ])
             ->groupBy('employee_id');
 
@@ -220,10 +227,74 @@ class HrStaff
                 'starts_on' => $contract->start_date ? substr((string) $contract->start_date, 0, 10) : null,
                 'ends_on' => $contract->end_date ? substr((string) $contract->end_date, 0, 10) : null,
                 'active' => (bool) $employee->is_active && ($employee->record_status ?? 'complete') !== 'draft' && $running !== null,
+                'program_id' => $contract->program_id !== null ? (int) $contract->program_id : null,
+                'city_id' => $contract->city_id !== null ? (int) $contract->city_id : null,
+                'center_id' => $contract->center_id !== null ? (int) $contract->center_id : null,
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * Where the employee is in HR, and the project that follows from it (finance request of 2026-12-02): taken by
+     * itself when one project is found and the project was not chosen by hand; otherwise offered. A project chosen by
+     * hand stays, and is marked for a look when HR moves the employee to a place that has other projects.
+     *
+     * @param  array{program_id: int|null, city_id: int|null, center_id: int|null}  $employee
+     * @return array<string, mixed>
+     */
+    private function project(?StaffMember $member, array $employee): array
+    {
+        if (! Schema::hasColumn('gl_staff', 'hr_program_id')) {
+            return [];
+        }
+
+        $place = ['hr_program_id' => $employee['program_id'], 'hr_city_id' => $employee['city_id'], 'hr_center_id' => $employee['center_id']];
+        $this->projects ??= app(HrProjects::class);
+        $found = $this->projects->resolve($employee['program_id'], $employee['city_id'], $employee['center_id']);
+        $moved = $member !== null && [$member->hr_program_id, $member->hr_city_id, $member->hr_center_id] !== array_values($place);
+        $values = $place + ['project_options' => count($found['codes']) > 1 ? $found['codes'] : null];
+
+        if ($member === null || $member->projectFollowsHr()) {
+            if (count($found['codes']) === 1) {
+                return $values + ['project_code' => $found['codes'][0], 'project_source' => $found['via'], 'project_review' => false];
+            }
+
+            // Moved, or never placed: the project found before no longer holds.
+            return $member !== null && ($moved || $member->project_code === '') ? $values + ['project_code' => '', 'project_source' => null] : $values;
+        }
+
+        if ($moved && $member->hr_program_id !== null && $found['codes'] !== [] && ! in_array($member->project_code, $found['codes'], true)) {
+            $values['project_review'] = true;
+            $values['project_options'] = $found['codes'];
+        }
+
+        return $values;
+    }
+
+    /**
+     * The names of HR's programs, cities and centers, for the links of places to projects.
+     *
+     * @return array{programs: array<int, string>, cities: array<int, string>, centers: array<int, string>}
+     */
+    public function placeNames(): array
+    {
+        $arabic = app()->getLocale() === 'ar';
+        $named = fn (string $table) => $this->db()->table($table)->get(['id', 'name_en', 'name_ar'])
+            ->mapWithKeys(fn (object $row): array => [(int) $row->id => (string) ($arabic ? ($row->name_ar ?: $row->name_en) : ($row->name_en ?: $row->name_ar))])->all();
+
+        try {
+            return [
+                'programs' => $this->db()->table('programs')->pluck('name', 'id')->map(fn ($name): string => trim((string) $name))->all(),
+                'cities' => $named('cities'),
+                'centers' => $named('centers'),
+            ];
+        } catch (Throwable $e) {
+            report($e);
+
+            return ['programs' => [], 'cities' => [], 'centers' => []];
+        }
     }
 
     private function runs(object $contract, string $today): bool

@@ -12,6 +12,7 @@ use App\Services\Projects\ProjectAccess;
 use App\Services\Entries\CashVouchers;
 use App\Services\Ledger\LedgerRuleException;
 use App\Services\Payroll\PayrollException;
+use App\Services\Payroll\HrProjects;
 use App\Services\Payroll\HrStaff;
 use App\Services\Payroll\Payrolls;
 use Carbon\CarbonImmutable;
@@ -328,6 +329,52 @@ class PayrollScreen extends Component
         $this->notice = __('payroll.hr.synced', $result);
     }
 
+    /** Chooses one of the projects offered for an employee's place in HR (finance request of 2026-12-02). */
+    public function chooseProject(int $id, string $project, Payrolls $payrolls): void
+    {
+        $this->guard(ScreenAction::Edit);
+        $this->attempt(function () use ($id, $project, $payrolls): void {
+            $member = $payrolls->chooseProject(StaffMember::query()->findOrFail($id), $project);
+            $this->notice = __('payroll.links.chosen', ['name' => $member->name, 'project' => $project]);
+        });
+    }
+
+    /** @var array<string, string> place of HR ("program|city|center") => the project linked to it */
+    public array $placeLinks = [];
+
+    public bool $showLinks = false;
+
+    public function openLinks(HrProjects $projects): void
+    {
+        $this->guard(ScreenAction::Edit);
+        $this->placeLinks = collect($projects->places())->mapWithKeys(fn (array $place): array => [$place['key'] => $place['linked']])->all();
+        $this->showLinks = true;
+        $this->clearFeedback();
+    }
+
+    public function closeLinks(): void
+    {
+        $this->showLinks = false;
+    }
+
+    /** Links a place of HR to the project chosen for it, and moves its employees there. */
+    public function saveLink(string $key, HrProjects $projects): void
+    {
+        $this->guard(ScreenAction::Edit);
+        abort_unless(preg_match('/^(\d+)\|(\d+)\|(\d*)$/', $key, $parts) === 1, 404);
+        $project = (string) ($this->placeLinks[$key] ?? '');
+
+        if ($project !== '' && ! GlProject::query()->whereKey($project)->exists()) {
+            $this->problems = [__('payroll.problem.project')];
+
+            return;
+        }
+
+        $moved = $projects->link((int) $parts[1], (int) $parts[2], $parts[3] === '' ? null : (int) $parts[3], $project, (int) $this->user()->getKey());
+        $this->clearFeedback();
+        $this->notice = $project === '' ? __('payroll.links.unlinked') : trans_choice('payroll.links.saved', $moved, ['count' => $moved, 'project' => $project]);
+    }
+
     /** Opening the register reads HR first when it was not read in the last ten minutes. */
     public function updatedTab(string $tab): void
     {
@@ -362,6 +409,9 @@ class PayrollScreen extends Component
                 'last' => $hr->lastSync()?->timezone(config('app.timezone'))->format('d/m/Y H:i'),
             ] : null,
             'editingFromHr' => $this->staffEditing !== '' && $this->staffEditing !== 'new' && (StaffMember::query()->find((int) $this->staffEditing)?->fromHr() ?? false),
+            // The links of HR's places to projects (2026-12-02), with the names of HR's programs, cities and centers.
+            'places' => $this->tab === 'staff' && $this->showLinks ? app(HrProjects::class)->places() : [],
+            'placeNames' => $this->tab === 'staff' && $this->showLinks ? app(HrStaff::class)->placeNames() : ['programs' => [], 'cities' => [], 'centers' => []],
             'canCreate' => $user->canOnScreen('payroll', ScreenAction::Create),
             'canEdit' => $user->canOnScreen('payroll', ScreenAction::Edit),
             'canDelete' => $user->canOnScreen('payroll', ScreenAction::Delete),
