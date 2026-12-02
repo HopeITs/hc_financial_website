@@ -52,6 +52,16 @@ class Payrolls
      */
     public function saveStaff(?StaffMember $member, array $form): StaffMember
     {
+        // An employee kept in step with HC HR keeps HR's id, name, position, currency and state; only the project and,
+        // while HR's salary is not read here, the pay are chosen here (finance request of 2026-12-02).
+        if ($member?->fromHr()) {
+            $form = [
+                'employee_id' => (string) $member->employee_id, 'name' => $member->name, 'position' => (string) $member->position,
+                'currency' => $member->currency, 'active' => $member->active ? '1' : '0',
+                'project' => $form['project'] ?? '', 'basic_pay' => $form['basic_pay'] ?? '',
+            ];
+        }
+
         $problems = [];
         $employeeId = (int) ($form['employee_id'] ?? 0);
         $pay = $this->number((string) ($form['basic_pay'] ?? ''));
