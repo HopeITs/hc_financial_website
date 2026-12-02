@@ -17,6 +17,7 @@ use App\Services\Treasury\MonthlyRates;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * The monthly payroll of a project (finance request of 2026-11-24), the way the payroll summary and payslips are made:
@@ -103,7 +104,27 @@ class Payrolls
             return StaffMember::query()->create($values);
         }
 
+        // A project chosen by hand for an employee from HR stays chosen: HR's place no longer moves it (2026-12-02).
+        if ($member->fromHr() && Schema::hasColumn('gl_staff', 'project_source') && $values['project_code'] !== $member->project_code) {
+            $values += ['project_source' => StaffMember::SOURCE_MANUAL, 'project_review' => false, 'project_options' => null];
+        }
+
         $member->update($values);
+
+        return $member->refresh();
+    }
+
+    /**
+     * Chooses the project of an employee by hand, often one of those offered for their place in HR; it then stays
+     * when HR moves them (finance request of 2026-12-02).
+     */
+    public function chooseProject(StaffMember $member, string $project): StaffMember
+    {
+        if (! GlProject::query()->whereKey($project)->exists()) {
+            throw new PayrollException([__('payroll.problem.project')]);
+        }
+
+        $member->update(['project_code' => $project, 'project_source' => StaffMember::SOURCE_MANUAL, 'project_review' => false, 'project_options' => null]);
 
         return $member->refresh();
     }
