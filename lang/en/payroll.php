@@ -113,4 +113,18 @@ return [
         'return_reason' => 'Write why it goes back.',
         'date' => 'The date is not valid.',
     ],
+    // The link with HC HR (finance request of 2026-12-02).
+    'hr' => [
+        'badge' => 'HR',
+        'linked' => 'Linked with HC HR: new employees and contract changes come in by themselves every 15 minutes.',
+        'last' => 'last read :when',
+        'off' => 'The link with HC HR is not set up yet: employees are entered here.',
+        'no_salaries' => 'Salaries are not read from HR',
+        'sync' => 'Update from HR now',
+        'unavailable' => 'HC HR cannot be read right now. Try again later or ask IT.',
+        'synced' => 'Updated from HR: :added new, :updated changed, :linked linked, :stopped stopped, :no_project waiting for a project.',
+        'form_hint' => 'This employee comes from HC HR: their name, position, currency and state change there. Choose their project here; their pay is taken from HR when HR\'s salaries can be read.',
+        'contract_until' => 'Contract until :date',
+        'choose_project' => 'Choose the project',
+    ],
 ];

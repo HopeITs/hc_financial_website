@@ -34,9 +34,9 @@
         @if ($staffEditing !== '')
             <x-ui.panel :title="$staffEditing === 'new' ? __('payroll.staff_new') : __('payroll.staff_edit')" data-test="staff-form">
                 <div class="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <x-ui.form-input type="number" min="1" wire:model="staff.employee_id" :label="__('payroll.employee_id')" :help="__('payroll.employee_id_help')" required data-test="s-employee-id" />
-                    <x-ui.form-input wire:model="staff.name" :label="__('payroll.name')" required data-test="s-name" />
-                    <x-ui.form-input wire:model="staff.position" :label="__('payroll.position')" data-test="s-position" />
+                    <x-ui.form-input type="number" min="1" wire:model="staff.employee_id" :label="__('payroll.employee_id')" :help="__('payroll.employee_id_help')" :disabled="$editingFromHr" required data-test="s-employee-id" />
+                    <x-ui.form-input wire:model="staff.name" :label="__('payroll.name')" :disabled="$editingFromHr" required data-test="s-name" />
+                    <x-ui.form-input wire:model="staff.position" :label="__('payroll.position')" :disabled="$editingFromHr" data-test="s-position" />
                     <x-ui.form-select wire:model="staff.project" :label="__('payroll.project')" required data-test="s-project">
                         <option value="">{{ __('payroll.choose') }}</option>
                         @foreach ($projects as $code => $label)
@@ -44,15 +44,18 @@
                         @endforeach
                     </x-ui.form-select>
                     <x-ui.form-input wire:model="staff.basic_pay" inputmode="decimal" dir="ltr" :label="__('payroll.basic_pay')" required data-test="s-basic-pay" />
-                    <x-ui.form-select wire:model="staff.currency" :label="__('payroll.contract_currency')" data-test="s-currency">
+                    <x-ui.form-select wire:model="staff.currency" :label="__('payroll.contract_currency')" :disabled="$editingFromHr" data-test="s-currency">
                         @foreach (\App\Services\Payroll\Payrolls::CURRENCIES as $code)
                             <option value="{{ $code }}">{{ $code }}</option>
                         @endforeach
                     </x-ui.form-select>
-                    <x-ui.form-select wire:model="staff.active" :label="__('payroll.active')">
+                    <x-ui.form-select wire:model="staff.active" :label="__('payroll.active')" :disabled="$editingFromHr">
                         <option value="1">{{ __('payroll.yes') }}</option>
                         <option value="0">{{ __('payroll.no') }}</option>
                     </x-ui.form-select>
+                    @if ($editingFromHr)
+                        <p class="text-sm text-secondary-medium sm:col-span-2 lg:col-span-4 dark:text-ink-muted" data-test="s-from-hr">{{ __('payroll.hr.form_hint') }}</p>
+                    @endif
                     <div class="flex items-end gap-3">
                         <x-ui.button tone="primary" icon="check" wire:click="saveStaff" data-test="save-staff">{{ __('payroll.save') }}</x-ui.button>
                         <x-ui.button tone="ghost" wire:click="cancelStaff">{{ __('payroll.cancel') }}</x-ui.button>
@@ -60,6 +63,27 @@
                 </div>
             </x-ui.panel>
         @endif
+
+        {{-- The link with HC HR (finance request of 2026-12-02): when it was last read, and reading it now. --}}
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-secondary-soft bg-white px-4 py-3 text-sm dark:border-line dark:bg-surface-1" data-test="hr-link">
+            <span class="flex flex-wrap items-center gap-2 text-secondary-dark dark:text-ink">
+                <flux:icon name="arrow-path-rounded-square" variant="mini" class="size-5 text-primary dark:text-brand-text" />
+                @if ($hr['linked'])
+                    <span>{{ __('payroll.hr.linked') }}</span>
+                    @if ($hr['last'])
+                        <span class="text-secondary-medium dark:text-ink-muted">· {{ __('payroll.hr.last', ['when' => $hr['last']]) }}</span>
+                    @endif
+                    @unless ($hr['salaries'])
+                        <flux:badge size="sm" color="amber" data-test="hr-no-salaries">{{ __('payroll.hr.no_salaries') }}</flux:badge>
+                    @endunless
+                @else
+                    <span class="text-secondary-medium dark:text-ink-muted" data-test="hr-off">{{ __('payroll.hr.off') }}</span>
+                @endif
+            </span>
+            @if ($hr['linked'] && $canEdit)
+                <x-ui.button size="sm" icon="arrow-path" wire:click="syncHr" wire:loading.attr="disabled" wire:target="syncHr" data-test="sync-hr">{{ __('payroll.hr.sync') }}</x-ui.button>
+            @endif
+        </div>
 
         <x-ui.panel :title="__('payroll.staff_title')" :subtitle="__('payroll.staff_hint')" :count="$members->count()">
             <x-slot:toolbar>
@@ -84,9 +108,23 @@
                         @forelse ($members as $member)
                             <tr wire:key="staff-{{ $member->id }}" @class(['opacity-60' => ! $member->active])>
                                 <td dir="ltr" class="text-start">{{ $member->employee_id }}</td>
-                                <td class="font-medium">{{ $member->name }}</td>
+                                <td class="font-medium">
+                                    {{ $member->name }}
+                                    @if ($member->fromHr())
+                                        <flux:badge size="sm" color="sky" class="ms-1" data-test="from-hr-{{ $member->id }}">{{ __('payroll.hr.badge') }}</flux:badge>
+                                    @endif
+                                    @if ($member->contract_ends_on)
+                                        <span class="block text-xs text-secondary-medium dark:text-ink-muted">{{ __('payroll.hr.contract_until', ['date' => $member->contract_ends_on->format('d/m/Y')]) }}</span>
+                                    @endif
+                                </td>
                                 <td>{{ $member->position }}</td>
-                                <td>{{ $member->project_code }}</td>
+                                <td>
+                                    @if ($member->project_code === '')
+                                        <flux:badge size="sm" color="amber" data-test="no-project-{{ $member->id }}">{{ __('payroll.hr.choose_project') }}</flux:badge>
+                                    @else
+                                        {{ $member->project_code }}
+                                    @endif
+                                </td>
                                 <td class="fin-num"><x-money :amount="$member->basic_pay" :currency="$member->currency" /></td>
                                 <td>
                                     @if ($canEdit)

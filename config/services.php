@@ -28,6 +28,14 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // HC HR keeps contract salaries encrypted under its own key (its SALARY_ENCRYPTION_KEY, or its APP_KEY when that
+    // is unset). With the same key here, the staff register takes each salary from HR; without it, salaries stay
+    // as entered here and everything else still comes from HR (finance request of 2026-12-02).
+    'hr' => [
+        'salary_key' => env('HR_SALARY_ENCRYPTION_KEY'),
+        'salary_cipher' => env('HR_SALARY_ENCRYPTION_CIPHER', 'AES-256-CBC'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

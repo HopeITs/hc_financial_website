@@ -12,6 +12,7 @@ use App\Services\Projects\ProjectAccess;
 use App\Services\Entries\CashVouchers;
 use App\Services\Ledger\LedgerRuleException;
 use App\Services\Payroll\PayrollException;
+use App\Services\Payroll\HrStaff;
 use App\Services\Payroll\Payrolls;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
@@ -66,6 +67,10 @@ class PayrollScreen extends Component
     {
         $this->start = ['project' => '', 'month' => CarbonImmutable::today()->format('Y-m'), 'currency' => 'SYP'];
         $this->payDate = CarbonImmutable::today()->toDateString();
+
+        if ($this->tab === 'staff') {
+            app(HrStaff::class)->syncIfStale();
+        }
 
         $found = ctype_digit($this->open) ? Payroll::query()->find((int) $this->open) : null;
         if ($found !== null) {
@@ -254,6 +259,30 @@ class PayrollScreen extends Component
         $this->staffEditing = '';
     }
 
+    /** Reads HC HR now: new employees, changed contracts, and those who left (finance request of 2026-12-02). */
+    public function syncHr(HrStaff $hr): void
+    {
+        $this->guard(ScreenAction::Edit);
+        $this->clearFeedback();
+        $result = $hr->sync();
+
+        if ($result === null) {
+            $this->problems = [__('payroll.hr.unavailable')];
+
+            return;
+        }
+
+        $this->notice = __('payroll.hr.synced', $result);
+    }
+
+    /** Opening the register reads HR first when it was not read in the last ten minutes. */
+    public function updatedTab(string $tab): void
+    {
+        if ($tab === 'staff') {
+            app(HrStaff::class)->syncIfStale();
+        }
+    }
+
     public function render(Payrolls $payrolls, CashVouchers $vouchers): View
     {
         $user = $this->user();
@@ -269,6 +298,12 @@ class PayrollScreen extends Component
                 ->when(($limit = auth()->user() instanceof User ? app(ProjectAccess::class)->limitedTo(auth()->user()) : null) !== null, fn ($query) => $query->whereIn('code', $limit ?? []))
                 ->orderBy('code')->get()->mapWithKeys(fn (GlProject $project): array => [$project->code => $project->code.' · '.$project->name])->all(),
             'members' => $this->tab === 'staff' ? StaffMember::query()->orderByDesc('active')->orderBy('project_code')->orderBy('name')->get() : collect(),
+            'hr' => $this->tab === 'staff' ? [
+                'linked' => ($hr = app(HrStaff::class))->isAvailable(),
+                'salaries' => $hr->readsSalaries(),
+                'last' => $hr->lastSync()?->timezone(config('app.timezone'))->format('d/m/Y H:i'),
+            ] : null,
+            'editingFromHr' => $this->staffEditing !== '' && $this->staffEditing !== 'new' && (StaffMember::query()->find((int) $this->staffEditing)?->fromHr() ?? false),
             'canCreate' => $user->canOnScreen('payroll', ScreenAction::Create),
             'canEdit' => $user->canOnScreen('payroll', ScreenAction::Edit),
             'canDelete' => $user->canOnScreen('payroll', ScreenAction::Delete),
