@@ -6,15 +6,11 @@ use App\Enums\FundSource;
 use App\Models\GlAccount;
 use App\Models\GlBudgetLine;
 use App\Models\GlProject;
+use App\Services\Excel\HopeWorkbook;
 use DateTimeInterface;
 use InvalidArgumentException;
-use OpenSpout\Common\Entity\Cell;
-use OpenSpout\Common\Entity\Row;
-use OpenSpout\Common\Entity\Style\Style;
 use OpenSpout\Reader\XLSX\Options;
 use OpenSpout\Reader\XLSX\Reader;
-use OpenSpout\Writer\XLSX\Entity\SheetView;
-use OpenSpout\Writer\XLSX\Writer;
 
 /**
  * The Excel file of Multi entry (F-04). The program writes it: an "Operations" sheet whose headers carry the column name
@@ -32,34 +28,24 @@ class OperationTemplate
     /** @return string path of a temporary file the caller sends and deletes */
     public function write(bool $rtl): string
     {
-        $path = (string) tempnam(sys_get_temp_dir(), 'opt');
-        $writer = new Writer;
-        $writer->openToFile($path);
-        $bold = (new Style)->withFontBold(true);
+        // The entry sheet is one Excel table in Hope's colours, its heading row on row 1 for the reading (2026-12-02); the
+        // lists sheet holds one small table per list.
+        $book = (new HopeWorkbook($rtl))
+            ->sheet(self::SHEET)
+            ->table(array_map(
+                fn (string $column): string => $column.' | '.trans('ledger.template.columns.'.$column, [], 'ar').' | '.trans('ledger.template.columns.'.$column, [], 'en'),
+                OperationSheet::COLUMNS,
+            ), [])
+            ->sheet(self::LISTS);
 
-        $entry = $writer->getCurrentSheet();
-        $entry->setName(self::SHEET);
-        $entry->setSheetView((new SheetView)->withRightToLeft($rtl));
-        $writer->addRow(new Row(array_map(
-            fn (string $column) => Cell::fromValue($column.' | '.trans('ledger.template.columns.'.$column, [], 'ar').' | '.trans('ledger.template.columns.'.$column, [], 'en'), $bold),
-            OperationSheet::COLUMNS,
-        )));
-
-        $lists = $writer->addNewSheetAndMakeItCurrent();
-        $lists->setName(self::LISTS);
-        $lists->setSheetView((new SheetView)->withRightToLeft($rtl));
-
-        foreach ($this->lists() as $block) {
-            $writer->addRow(new Row([Cell::fromValue($block['title'], $bold)]));
-            foreach ($block['rows'] as $row) {
-                $writer->addRow(Row::fromValues($row));
+        foreach ($this->lists() as $n => $block) {
+            if ($n > 0) {
+                $book->blank();
             }
-            $writer->addRow(new Row([]));
+            $book->heading($block['title'])->table($block['headings'], $block['rows']);
         }
 
-        $writer->close();
-
-        return $path;
+        return $book->save();
     }
 
     /**
@@ -99,21 +85,22 @@ class OperationTemplate
         return rtrim(implode("\n", $lines));
     }
 
-    /** @return array<int, array{title: string, rows: array<int, array<int, string>>}> */
+    /** @return array<int, array{title: string, headings: list<string>, rows: array<int, array<int, string>>}> */
     private function lists(): array
     {
         $accounts = fn (string $class) => GlAccount::query()->where('level', 'posting')->where('is_active', true)->where('class', $class)->orderBy('code')->get()
             ->map(fn (GlAccount $account) => [$account->code, $account->name_en, $account->name_ar])->values()->all();
+        $col = fn (string ...$keys): array => array_map(fn (string $key): string => (string) __('excel.col.'.$key), $keys);
 
         return [
-            ['title' => (string) __('ledger.template.kinds'), 'rows' => array_map(fn (string $kind) => [$kind, (string) __('ledger.entry.kinds.'.$kind)], OperationEntry::KINDS)],
-            ['title' => (string) __('ledger.template.projects'), 'rows' => GlProject::query()->where('is_general_account', false)->orderBy('code')->get(['code', 'name'])->map(fn (GlProject $project) => [(string) $project->code, (string) $project->name])->values()->all()],
-            ['title' => (string) __('ledger.template.budget_lines'), 'rows' => GlBudgetLine::query()->orderBy('key')->get(['key', 'project_code', 'account_code'])->map(fn (GlBudgetLine $line) => [(string) $line->key, (string) $line->project_code, (string) $line->account_code])->values()->all()],
-            ['title' => (string) __('ledger.template.cash'), 'rows' => GlAccount::query()->where('is_cash', true)->where('level', 'posting')->where('is_active', true)->orderBy('code')->get()
+            ['title' => (string) __('ledger.template.kinds'), 'headings' => $col('code', 'name'), 'rows' => array_map(fn (string $kind) => [$kind, (string) __('ledger.entry.kinds.'.$kind)], OperationEntry::KINDS)],
+            ['title' => (string) __('ledger.template.projects'), 'headings' => $col('code', 'name'), 'rows' => GlProject::query()->where('is_general_account', false)->orderBy('code')->get(['code', 'name'])->map(fn (GlProject $project) => [(string) $project->code, (string) $project->name])->values()->all()],
+            ['title' => (string) __('ledger.template.budget_lines'), 'headings' => $col('budget_line', 'project', 'account'), 'rows' => GlBudgetLine::query()->orderBy('key')->get(['key', 'project_code', 'account_code'])->map(fn (GlBudgetLine $line) => [(string) $line->key, (string) $line->project_code, (string) $line->account_code])->values()->all()],
+            ['title' => (string) __('ledger.template.cash'), 'headings' => $col('code', 'name_en', 'name_ar', 'currency'), 'rows' => GlAccount::query()->where('is_cash', true)->where('level', 'posting')->where('is_active', true)->orderBy('code')->get()
                 ->map(fn (GlAccount $account) => [$account->code, $account->name_en, $account->name_ar, (string) $account->currency])->values()->all()],
-            ['title' => (string) __('ledger.template.income'), 'rows' => $accounts('income')],
-            ['title' => (string) __('ledger.template.expenses'), 'rows' => $accounts('expenses')],
-            ['title' => (string) __('ledger.template.fund_sources'), 'rows' => array_map(fn (FundSource $source) => [$source->value, (string) $source->label()], FundSource::cases())],
+            ['title' => (string) __('ledger.template.income'), 'headings' => $col('code', 'name_en', 'name_ar'), 'rows' => $accounts('income')],
+            ['title' => (string) __('ledger.template.expenses'), 'headings' => $col('code', 'name_en', 'name_ar'), 'rows' => $accounts('expenses')],
+            ['title' => (string) __('ledger.template.fund_sources'), 'headings' => $col('code', 'name'), 'rows' => array_map(fn (FundSource $source) => [$source->value, (string) $source->label()], FundSource::cases())],
         ];
     }
 

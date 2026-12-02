@@ -2,12 +2,8 @@
 
 namespace App\Services\Ledger;
 
+use App\Services\Excel\HopeWorkbook;
 use Mpdf\Mpdf;
-use OpenSpout\Common\Entity\Cell;
-use OpenSpout\Common\Entity\Row;
-use OpenSpout\Common\Entity\Style\Style;
-use OpenSpout\Writer\XLSX\Entity\SheetView;
-use OpenSpout\Writer\XLSX\Writer;
 
 /**
  * Writes a statement as XLSX or PDF. Both take the same flat rows, and in Arabic both are laid out right to left:
@@ -24,29 +20,17 @@ class StatementExport
      */
     public function xlsx(string $title, array $headings, array $rows, bool $rtl): string
     {
-        $path = (string) tempnam(sys_get_temp_dir(), 'stm');
-        $writer = new Writer;
-        $writer->openToFile($path);
-        $writer->getCurrentSheet()->setName(mb_substr($title, 0, 31));
-        $writer->getCurrentSheet()->setSheetView((new SheetView)->withRightToLeft($rtl));
-
-        $bold = (new Style)->withFontBold(true);
-        $writer->addRow(new Row(array_map(fn (string $heading) => Cell::fromValue($heading, $bold), $headings)));
-
-        foreach ($rows as [$label, $current, $previous, $kind]) {
-            $style = $kind === 'line' ? null : $bold;
-            $cells = [Cell::fromValue($label, $style)];
-            foreach ([$current, $previous] as $value) {
-                if ($value !== null) {
-                    $cells[] = Cell::fromValue((float) $value, $style);
-                }
+        // One Excel table in Hope's colours; the titles, sections and totals in bold (2026-12-02).
+        $values = [];
+        $strong = [];
+        foreach (array_values($rows) as $n => [$label, $current, $previous, $kind]) {
+            $values[] = [$label, $current !== null ? (float) $current : null, $previous !== null ? (float) $previous : null];
+            if ($kind !== 'line') {
+                $strong[] = $n;
             }
-            $writer->addRow(new Row($cells));
         }
 
-        $writer->close();
-
-        return $path;
+        return (new HopeWorkbook($rtl))->sheet($title)->table($headings, $values, $strong)->save();
     }
 
     /**

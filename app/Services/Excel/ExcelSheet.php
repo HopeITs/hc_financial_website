@@ -4,16 +4,12 @@ namespace App\Services\Excel;
 
 use DateTimeInterface;
 use InvalidArgumentException;
-use OpenSpout\Common\Entity\Cell;
-use OpenSpout\Common\Entity\Row;
-use OpenSpout\Common\Entity\Style\Style;
 use OpenSpout\Reader\XLSX\Reader;
-use OpenSpout\Writer\XLSX\Entity\SheetView;
-use OpenSpout\Writer\XLSX\Writer;
 
 /**
- * Writing and reading the simple Excel tables of the data screens (finance request of 2026-11-20): bold headings on the
- * first row, one record per row, the sheets right to left in Arabic.
+ * Writing and reading the simple Excel tables of the data screens (finance request of 2026-11-20): the headings on the
+ * first row, one record per row, the sheets right to left in Arabic. Since 2026-12-02 each sheet is a real Excel table
+ * in Hope's colours (HopeWorkbook); reading is unchanged.
  */
 class ExcelSheet
 {
@@ -25,27 +21,14 @@ class ExcelSheet
      */
     public function write(array $sheets, bool $rtl): string
     {
-        $path = (string) tempnam(sys_get_temp_dir(), 'xls');
-        $writer = new Writer;
-        $writer->openToFile($path);
-        $bold = (new Style)->withFontBold(true);
-        $first = true;
+        // Each sheet is one Excel table in Hope's colours, its heading row on row 1 for the import (2026-12-02).
+        $book = new HopeWorkbook($rtl);
 
         foreach ($sheets as $name => $table) {
-            $sheet = $first ? $writer->getCurrentSheet() : $writer->addNewSheetAndMakeItCurrent();
-            $sheet->setName(mb_substr((string) $name, 0, 31));
-            $sheet->setSheetView((new SheetView)->withRightToLeft($rtl));
-            $first = false;
-
-            $writer->addRow(new Row(array_map(fn (string $heading): Cell => Cell::fromValue($heading, $bold), $table['headings'])));
-            foreach ($table['rows'] as $row) {
-                $writer->addRow(Row::fromValues($row));
-            }
+            $book->sheet((string) $name)->table($table['headings'], $table['rows']);
         }
 
-        $writer->close();
-
-        return $path;
+        return $book->save();
     }
 
     /**

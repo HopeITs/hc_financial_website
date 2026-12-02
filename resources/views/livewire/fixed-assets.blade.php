@@ -9,7 +9,14 @@
 @endphp
 
 <div class="flex flex-col gap-6 px-4 pb-10 lg:px-8" data-test="assets">
-    <x-ui.page-header :title="__('navigation.screens.assets')" :subtitle="__('assets.intro')" />
+    <x-ui.page-header :title="__('navigation.screens.assets')" :subtitle="__('assets.intro')">
+        {{-- Excel for the tab's records: export, template and import (2026-12-02). --}}
+        @if (in_array($tab, ['register', 'warehouses', 'categories'], true) && $asset === null)
+            <x-slot:actions>
+                <livewire:excel-tools :kind="['register' => 'fixed_assets', 'warehouses' => 'warehouses', 'categories' => 'asset_kinds'][$tab]" :key="'excel-assets-'.$tab" />
+            </x-slot:actions>
+        @endif
+    </x-ui.page-header>
 
     <div class="flex flex-wrap gap-2" role="tablist">
         @foreach (\App\Livewire\FixedAssetsScreen::TABS as $name)

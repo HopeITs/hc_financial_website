@@ -6,6 +6,7 @@ use App\Livewire\Concerns\DefersLoading;
 use App\Livewire\Concerns\HasMonthFilter;
 use App\Models\GlProject;
 use App\Models\User;
+use App\Services\Excel\HopeWorkbook;
 use App\Services\Ledger\FollowUpFilters;
 use App\Services\Ledger\FollowUpReports;
 use App\Services\Projects\ProjectAccess;
@@ -14,11 +15,6 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
-use OpenSpout\Common\Entity\Cell;
-use OpenSpout\Common\Entity\Row;
-use OpenSpout\Common\Entity\Style\Style;
-use OpenSpout\Writer\XLSX\Entity\SheetView;
-use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
 use SplFileObject;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -73,25 +69,20 @@ class FollowUpReport extends Component
     public function exportXlsx(FollowUpReports $reports): StreamedResponse
     {
         $data = $this->data($reports);
-        $path = (string) tempnam(sys_get_temp_dir(), 'fur');
-        $writer = new XlsxWriter;
-        $writer->openToFile($path);
-        $writer->getCurrentSheet()->setName(mb_substr(__('navigation.screens.'.$this->screen), 0, 31));
-        $writer->getCurrentSheet()->setSheetView((new SheetView)->withRightToLeft(app()->getLocale() === 'ar'));
-        $bold = (new Style)->withFontBold(true);
-
-        $writer->addRow(new Row(array_map(fn (array $column) => Cell::fromValue(__("ledger.follow.columns.{$column['key']}"), $bold), $data['columns'])));
-        $cell = fn (array $column, mixed $value, ?Style $style = null) => Cell::fromValue($column['type'] === 'money' && is_numeric($value) ? (float) $value : (string) ($value ?? ''), $style);
-
-        foreach ($data['rows'] as $row) {
-            $writer->addRow(new Row(array_map(fn (array $column) => $cell($column, $row[$column['key']] ?? ''), $data['columns'])));
-        }
+        $cell = fn (array $column, mixed $value): string|float => $column['type'] === 'money' && is_numeric($value) ? (float) $value : (string) ($value ?? '');
+        $rows = array_map(fn (array $row): array => array_map(fn (array $column) => $cell($column, $row[$column['key']] ?? ''), $data['columns']), array_values($data['rows']));
+        $strong = [];
 
         if ($data['totals'] !== []) {
-            $writer->addRow(new Row(array_map(fn (array $column, int $index) => $cell($column, $data['totals'][$column['key']] ?? ($index === 0 ? __('ledger.op.total') : ''), $bold), $data['columns'], array_keys($data['columns']))));
+            $strong[] = count($rows);
+            $rows[] = array_map(fn (array $column, int $index) => $cell($column, $data['totals'][$column['key']] ?? ($index === 0 ? __('ledger.op.total') : '')), $data['columns'], array_keys($data['columns']));
         }
 
-        $writer->close();
+        // One Excel table in Hope's colours, the total row in bold (2026-12-02).
+        $path = (new HopeWorkbook(app()->getLocale() === 'ar'))
+            ->sheet(__('navigation.screens.'.$this->screen))
+            ->table(array_map(fn (array $column): string => __("ledger.follow.columns.{$column['key']}"), $data['columns']), $rows, $strong)
+            ->save();
 
         return response()->streamDownload(function () use ($path) {
             readfile($path);
