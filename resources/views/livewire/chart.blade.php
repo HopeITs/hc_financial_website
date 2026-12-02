@@ -48,63 +48,48 @@
             <p class="type-meta mt-2 text-secondary-medium dark:text-ink-muted">{{ __('chart.tags_note') }}</p>
         </x-ui.panel>
 
-        <section class="flex flex-col gap-3">
+        {{--
+            Every account as a tree that folds like an agreement's budget (finance feedback of 2026-12-02): a tab per
+            class, a header account opens to the accounts below it with its balance, and a search keeps the path of
+            each account it finds, opened.
+        --}}
+        <section class="flex flex-col gap-3" data-test="chart-list">
             <h2 class="text-base font-semibold text-secondary-dark dark:text-ink">{{ __('chart.all_accounts') }}</h2>
-            <div class="grid items-end gap-4 sm:grid-cols-[1fr_14rem_auto]" data-test="chart-filters">
-                <x-ui.form-input wire:model.live.debounce.300ms="search" :label="__('chart.search')" :placeholder="__('chart.search')" />
-                <x-ui.form-select wire:model.live="classFilter" :label="__('chart.class')" :placeholder="__('chart.all_classes')">
-                    @foreach ($classes as $class)
-                        <option value="{{ $class->value }}">{{ $class->label() }}</option>
-                    @endforeach
-                </x-ui.form-select>
-                <label class="flex items-center gap-2 pb-2 text-sm text-secondary-dark dark:text-ink">
+            <x-ui.view-toggle wire-model="classFilter" :active="$classFilter" :label="__('chart.class')" class="max-w-full overflow-x-auto" data-test="chart-class-tabs"
+                :options="collect([['key' => '', 'label' => __('chart.all_classes'), 'icon' => 'squares-2x2']])->concat(collect($classes)->map(fn ($class): array => ['key' => $class->value, 'label' => $class->label()]))->all()" />
+            <div class="flex flex-wrap items-center gap-2" data-test="chart-filters">
+                <div class="min-w-48 flex-1">
+                    <x-ui.input type="search" size="sm" icon="magnifying-glass" wire:model.live.debounce.300ms="search" :placeholder="__('chart.search')" :aria-label="__('chart.search')" />
+                </div>
+                <label class="flex items-center gap-2 text-sm text-secondary-dark dark:text-ink">
                     <input type="checkbox" wire:model.live="postingOnly" data-test="posting-only" />
                     {{ __('chart.posting_only') }}
                 </label>
+                @unless ($postingOnly)
+                    <x-ui.button size="sm" tone="ghost" icon="chevron-double-down" x-on:click="$dispatch('chart-fold', true)" data-test="chart-open-all">{{ __('chart.open_all') }}</x-ui.button>
+                    <x-ui.button size="sm" tone="ghost" icon="chevron-double-up" x-on:click="$dispatch('chart-fold', false)" data-test="chart-close-all">{{ __('chart.close_all') }}</x-ui.button>
+                @endunless
             </div>
 
-            <x-ui.scroll-table>
-                <table class="fin-table" data-test="chart-list">
-                    <thead>
-                        <tr>
-                            <th>{{ __('chart.code') }}</th>
-                            <th>{{ __('chart.name') }}</th>
-                            <th>{{ __('chart.class') }}</th>
-                            <th>{{ __('chart.currency') }}</th>
-                            <th>{{ __('chart.city') }}</th>
-                            <th class="fin-num">{{ __('chart.balance') }}</th>
-                            <th class="fin-num">{{ __('chart.balance_own') }}</th>
-                            <th class="fin-num">{{ __('chart.average_rate') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse ($listed as $row)
-                            <tr wire:key="row-{{ $row->code }}">
-                                <td dir="ltr" class="text-start"><a href="{{ route('chart', ['account' => $row->code]) }}" wire:navigate class="font-medium text-primary hover:underline dark:text-brand-text">{{ $row->code }}</a></td>
-                                <td>
-                                    {{ $row->localizedName() }}
-                                    @unless ($row->is_active)
-                                        <flux:badge size="sm" class="ms-1">{{ __('chart.inactive') }}</flux:badge>
-                                    @endunless
-                                </td>
-                                <td>{{ $row->class->label() }}</td>
-                                <td>{{ $row->currency === 'Any' ? __('chart.any_currency') : ($row->currency ?: '—') }}</td>
-                                <td>{{ $row->city ?: '—' }}</td>
-                                <td class="fin-num"><x-money :amount="$balances[$row->code] ?? '0.00'" />@if (in_array($row->code, $computed, true))<span class="ms-1 text-xs text-ink-muted" title="{{ __('chart.computed_hint') }}" data-test="computed-{{ $row->code }}">{{ __('chart.computed') }}</span>@endif</td>
-                                @if (isset($ownCurrency[$row->code]))
-                                    <td class="fin-num" data-test="own-{{ $row->code }}"><x-money :amount="$ownCurrency[$row->code]['amount']" :currency="$ownCurrency[$row->code]['currency']" /></td>
-                                    <td class="fin-num" dir="ltr" data-test="rate-{{ $row->code }}">{{ $ownCurrency[$row->code]['rate_label'] }}</td>
-                                @else
-                                    <td class="fin-num text-ink-muted">—</td>
-                                    <td class="fin-num text-ink-muted">—</td>
-                                @endif
-                            </tr>
-                        @empty
-                            <tr><td colspan="8" class="fin-empty">{{ __('chart.no_match') }}</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </x-ui.scroll-table>
+            <div class="budget-tree" wire:key="chart-tree-{{ $classFilter }}-{{ $postingOnly ? 'p' : 't' }}-{{ md5($search) }}">
+                <div class="budget-row chart-row budget-head" aria-hidden="true">
+                    <span>{{ __('chart.name') }}</span>
+                    <span class="fin-num">{{ __('chart.balance') }}</span>
+                    <span class="fin-num">{{ __('chart.balance_own') }}</span>
+                    <span class="fin-num">{{ __('chart.average_rate') }}</span>
+                </div>
+                @if ($listed->isEmpty())
+                    <p class="p-4 text-sm text-secondary-medium dark:text-ink-muted">{{ __('chart.no_match') }}</p>
+                @elseif ($postingOnly)
+                    @foreach ($listed as $row)
+                        @include('livewire.chart-tree-node', ['node' => ['account' => $row, 'depth' => 0, 'postings' => 1, 'children' => []], 'openAll' => false])
+                    @endforeach
+                @else
+                    @foreach ($tree as $node)
+                        @include('livewire.chart-tree-node', ['node' => $node, 'openAll' => trim($search) !== ''])
+                    @endforeach
+                @endif
+            </div>
         </section>
     @else
         <nav aria-label="breadcrumb" class="flex flex-wrap items-center gap-1 text-sm text-secondary-medium dark:text-ink-muted" data-test="chart-path">

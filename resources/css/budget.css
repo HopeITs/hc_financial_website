@@ -23,6 +23,36 @@
         font-size: 0.875rem;
     }
 
+    /* The chart of accounts uses the same tree (2026-12-02): name, balance, own-currency balance, average rate. */
+    .chart-row {
+        grid-template-columns: minmax(0, 1fr) repeat(2, minmax(7rem, 10rem)) minmax(4rem, 6rem);
+    }
+
+    /* Each level of the chart sits further in, like a sub-account. */
+    .budget-row.tree-depth-1 {
+        padding-inline-start: 2.25rem;
+    }
+
+    .budget-row.tree-depth-2 {
+        padding-inline-start: 3.75rem;
+    }
+
+    .budget-row.tree-depth-3 {
+        padding-inline-start: 5.25rem;
+    }
+
+    .budget-row.tree-depth-4 {
+        padding-inline-start: 6.75rem;
+    }
+
+    .chart-row.budget-group-row:not(.tree-depth-0) {
+        border-top: 1px dashed var(--color-secondary-soft);
+    }
+
+    .dark .chart-row.budget-group-row:not(.tree-depth-0) {
+        border-color: var(--color-line);
+    }
+
     /* On a phone the amounts move under the name, two to a line. */
     @media (max-width: 47.99rem) {
         .budget-row {

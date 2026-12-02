@@ -61,6 +61,8 @@ return [
     'all_classes' => 'كل الفئات',
     'posting_only' => 'حسابات الترحيل فقط',
     'all_accounts' => 'الحسابات',
+    'open_all' => 'فتح الكل',
+    'close_all' => 'طي الكل',
     'class' => 'الفئة',
     'parent' => 'الحساب الأب',
     'no_parent' => 'بلا (مستوى أعلى)',
