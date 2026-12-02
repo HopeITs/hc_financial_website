@@ -3,7 +3,8 @@
 return [
 
     'groups' => [
-        'operations' => 'Operations',
+        'operations' => 'Daily operations',
+        'people' => 'Staff and payroll',
         'funding' => 'Funding',
         'micro' => 'Micro projects',
         'entries' => 'Accounting',
@@ -46,8 +47,8 @@ return [
         'currency' => 'Currency',
         'rexp' => 'Expenses report',
         'rcash' => 'Cash balances',
-        'rrev' => 'Revenue / Exchange',
-        'rbalances' => 'Balances',
+        'rrev' => 'Revenue and expenses',
+        'rbalances' => 'Project and fund balances',
         'rfixed' => 'Fixed assets',
         'rattach' => 'Attachments',
         'tb' => 'Trial balance',
@@ -130,5 +131,26 @@ return [
         'programs' => 'The programs projects are filed under',
         'auditlog' => 'Every change to a voucher or request, and every sign-in, with who and when',
         'log' => 'Every create and approve is logged',
+    ],
+    // The side menu (finance request of 2026-12-02).
+    'menu' => [
+        'title' => 'Menu',
+        'home' => 'Home',
+        'search' => 'Find a page…',
+        'no_match' => 'No page matches.',
+        'favourites' => 'Favourites',
+        'recent' => 'Recently opened',
+        'pin' => 'Add to favourites',
+        'unpin' => 'Remove from favourites',
+        'all_reports' => 'All reports',
+        'fold' => 'Fold the menu',
+        'unfold' => 'Open the menu',
+        'approvals' => 'Waiting for my approval',
+        'sections' => [
+            'statements' => 'Statements and balances',
+            'donors' => 'Donors and projects',
+            'control' => 'Follow-up and control',
+            'other' => 'Other',
+        ],
     ],
 ];

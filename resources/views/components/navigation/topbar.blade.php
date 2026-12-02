@@ -1,20 +1,13 @@
 @php
-    $groups = \App\Support\Navigation::visibleGroups(auth()->user());
-    $chartVisible = isset($groups['chart']);
-    unset($groups['chart']);
-    $currentScreen = request()->route('screen');
-    $badges = \App\Support\Navigation::badges(auth()->user());
+    // The approvals waiting for the person, beside the bell (finance request of 2026-12-02: the menu moved to the side).
+    $approvals = auth()->user()?->canOnScreen('inbox') ? app(\App\Services\Home\ApprovalsInbox::class)->count(auth()->user()) : null;
 @endphp
 
-{{-- The top bar: logo, one pill per menu group (each opens a panel of screen tiles; the chart of accounts has the sidebar), language, theme and the user. --}}
+{{-- The top bar: the menu button, logo, page moves, then search, approvals, notifications, language, theme and the user. The menu is at the side. --}}
 <flux:header
     sticky
     class="shell-bar z-40 min-h-16 gap-2 border-b border-secondary-soft bg-white px-3 py-2 lg:px-4 dark:border-line dark:bg-surface-1"
     data-top-bar-actions
-    x-data="{ open: null }"
-    x-bind:class="open && 'z-[60]!'"
-    x-on:keydown.escape.window="open = null"
-    x-on:click.outside="open = null"
 >
     <flux:sidebar.toggle class="size-11! touch-manipulation lg:hidden" icon="bars-2" inset="left" :aria-label="__('common.open_menu')" />
 
@@ -35,33 +28,19 @@
         </flux:button>
     </div>
 
-    <nav class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" aria-label="{{ __('common.app_name') }}" data-test="top-menu">
-        @if ($chartVisible)
-            <a href="{{ route('chart') }}" wire:navigate class="nav-pill" x-on:click="open = null" @if ($currentScreen === 'chart' || request()->routeIs('chart')) aria-current="page" @endif>{{ __('navigation.groups.chart') }}</a>
-        @endif
-
-        @foreach ($groups as $group => $screens)
-            @php($groupCount = collect($screens)->sum(fn ($slug) => $badges[$slug] ?? 0))
-            <button
-                type="button"
-                class="nav-pill"
-                data-test="menu-{{ $group }}"
-                @if (in_array($currentScreen, $screens, true)) aria-current="page" @endif
-                x-bind:data-open="open === '{{ $group }}'"
-                x-bind:aria-expanded="(open === '{{ $group }}').toString()"
-                x-on:click="open = open === '{{ $group }}' ? null : '{{ $group }}'"
-            >
-                {{ __('navigation.groups.'.$group) }}
-                @if ($groupCount > 0)
-                    <span class="nav-badge" data-test="badge-{{ $group }}">{{ $groupCount }}</span>
-                @endif
-                <flux:icon.chevron-down variant="micro" class="size-3 opacity-60" />
-            </button>
-        @endforeach
-    </nav>
+    <div class="min-w-0 flex-1"></div>
 
     <div class="flex shrink-0 items-center gap-2">
         <livewire:search-dialog />
+
+        @if ($approvals !== null)
+            <a href="{{ route(\App\Support\Navigation::routeName('inbox')) }}" wire:navigate class="relative inline-flex size-8 touch-manipulation items-center justify-center rounded-lg text-secondary-medium hover:bg-secondary-soft/70 hover:text-secondary-dark dark:text-ink-muted dark:hover:bg-white/10 dark:hover:text-ink" title="{{ __('navigation.menu.approvals') }}" aria-label="{{ __('navigation.menu.approvals') }}" data-test="top-approvals">
+                <flux:icon name="check-badge" variant="outline" class="size-5" />
+                @if ($approvals > 0)
+                    <span class="nav-badge absolute -top-1 -end-1" data-test="top-approvals-count">{{ $approvals }}</span>
+                @endif
+            </a>
+        @endif
 
         <livewire:notification-bell />
 
@@ -126,25 +105,4 @@
         </div>
     </div>
 
-    {{-- The mega menu: the open group's screens as tiles, each with a one-line description. --}}
-    @foreach ($groups as $group => $screens)
-        <div class="mega" x-show="open === '{{ $group }}'" x-cloak data-test="mega-{{ $group }}">
-            <p class="mega-label">{{ __('navigation.groups.'.$group) }}</p>
-            <div class="mega-grid">
-                @foreach ($screens as $screen)
-                    <a href="{{ route(\App\Support\Navigation::routeName($screen)) }}" wire:navigate class="mega-tile" x-on:click="open = null" @if ($currentScreen === $screen) aria-current="page" @endif>
-                        <span class="flex items-center justify-between gap-2">
-                            <span class="mega-title">{{ __('navigation.screens.'.$screen) }}</span>
-                            @if (($badges[$screen] ?? 0) > 0)
-                                <span class="nav-badge" data-test="badge-{{ $screen }}">{{ $badges[$screen] }}</span>
-                            @endif
-                        </span>
-                        @if (\Illuminate\Support\Facades\Lang::has('navigation.descriptions.'.$screen))
-                            <span class="mega-desc">{{ __('navigation.descriptions.'.$screen) }}</span>
-                        @endif
-                    </a>
-                @endforeach
-            </div>
-        </div>
-    @endforeach
 </flux:header>

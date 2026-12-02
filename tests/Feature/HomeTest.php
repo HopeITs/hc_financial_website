@@ -90,8 +90,9 @@ it('refuses a person who has no role', function () {
     $this->actingAs(User::query()->findOrFail($id))->get('/home')->assertForbidden();
 });
 
-it('links the logo to home and keeps the sidebar to the chart of accounts', function () {
+it('links the logo to home and puts the menu at the side', function () {
     $this->actingAs(homeUser())->get('/home')
         ->assertSee('data-test="home-link"', false)->assertSee(route('home'), false)
-        ->assertSee('data-test="chart-tree"', false);
+        ->assertSee('data-test="side-menu"', false)
+        ->assertSee('data-test="menu-home"', false);
 });

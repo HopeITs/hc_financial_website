@@ -28,7 +28,10 @@ it('keeps the duplicated screens out of the menu, still open by their address', 
     $head = rhUser(RoleId::HeadOffice, 'Hana');
     $menu = collect(Navigation::visibleGroups($head))->flatten();
 
+    // The side menu (2026-12-02): "All reports" is a link at the end of the reports, the opening balances are accounting.
     expect($menu)->not->toContain('approval')->not->toContain('log')->not->toContain('employees')->not->toContain('rcash')
-        ->and($menu)->toContain('reports')->toContain('opening')
-        ->and(Navigation::visibleGroups($head)['settings'])->toContain('opening');
+        ->and($menu)->not->toContain('reports')->toContain('opening')->toContain('tb')
+        ->and(Navigation::visibleGroups($head)['entries'])->toContain('opening')->toContain('chart');
+
+    $this->actingAs($head)->get(route('reports'))->assertSeeHtml('data-test="menu-all-reports"');
 });

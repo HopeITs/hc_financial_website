@@ -19,26 +19,50 @@
 
 return [
 
+    /*
+     * The side menu's groups, in their order (finance request of 2026-12-02: the menu moved from the top bar to the
+     * side, in clearer groups; the chart of accounts' tree stays on its own page). A hidden screen (`hidden` below)
+     * keeps its group for its page's title and tab, without a line in the menu.
+     */
     'groups' => [
-        // The organisation's financial operations in one place (finance request of 2026-11-24): its page, then the
-        // requests and purchases, the advances, the salaries and the moves between accounts.
-        // The warehouses and fixed assets (finance request of 2026-11-28) come after the purchases they are bought by.
-        'operations' => ['inbox', 'operations', 'requests', 'purchases', 'assets', 'recurring', 'advance', 'payroll', 'salaries', 'transfers', 'revenues'],
-        // Micro projects in one place (finance request of 2026-11-23).
-        'micro' => ['microhome', 'microfiles', 'payments', 'loanfunds', 'loans'],
+        // The day's work: requests, purchases, advances, recurring payments and project revenues. Their page and the
+        // approvals waiting for the person are reached from the home page and the top bar.
+        'operations' => ['inbox', 'operations', 'requests', 'purchases', 'advance', 'recurring', 'revenues'],
+        // The staff and their pay: the register of staff and contracts is the payroll's second tab.
+        'people' => ['payroll', 'salaries'],
+        // The treasury's daily and monthly work; "My till" first, the cashier's day in one page.
+        'treasury' => ['mytill', 'treasury', 'tills', 'transfers', 'alloc', 'monthend'],
         'funding' => ['donors', 'contracts', 'rdonor'],
-        // The treasury's daily and monthly work (finance decision of 2026-11-25); its set-up screens are in settings.
-        // "My till" first: the cashier's day in one page (role review of 2026-11-26).
-        'treasury' => ['mytill', 'treasury', 'tills', 'alloc', 'monthend'],
-        // The accounting: the vouchers (with those waiting for approval), the manual entry and Excel. The payment and
-        // receipt vouchers are made by the operations and stay out of the menu (see `hidden`).
-        'entries' => ['vouchers', 'journal', 'multi', 'approval', 'single', 'receipt'],
-        // The reports' own page, in three parts (ReportsHome), then each report.
-        // The donor's financial reports by period (finance request of 2026-11-26) come after the expenses report.
-        'reports' => ['reports', 'rbalances', 'tb', 'statements', 'statement','rexp', 'rdonorfin','rrev', 'rfixed', 'rattach', 'recon', 'uncomp', 'xreserve', 'rcash', 'advances', 'mapprovals'],
-        'chart' => ['chart'],
-        // The cities are kept here too (finance request of 2026-11-30), beside the currencies.
-        'settings' => ['users', 'currency', 'cities', 'programs','opening', 'auditlog', 'employees', 'log'],
+        // Micro projects in one place; their own page is reached from its files.
+        'micro' => ['microhome', 'microfiles', 'payments', 'loanfunds', 'loans'],
+        // The accounting: the vouchers, the manual entry and Excel, the chart of accounts, the opening balances and
+        // the warehouses and fixed assets. The payment and receipt vouchers are made by the operations (hidden).
+        'entries' => ['vouchers', 'journal', 'multi', 'chart', 'opening', 'assets', 'approval', 'single', 'receipt'],
+        // The reports, in the parts of `sections` below; "All reports" is a link at their end.
+        'reports' => ['reports', 'tb', 'statements', 'statement', 'rbalances', 'rdonorfin', 'rexp', 'rrev', 'recon', 'uncomp', 'xreserve', 'advances', 'rfixed', 'rattach', 'rcash', 'mapprovals'],
+        'settings' => ['users', 'currency', 'cities', 'programs', 'auditlog', 'employees', 'log'],
+    ],
+
+    /* The icon of each group in the side menu (and of its line when the menu is folded to a rail). */
+    'icons' => [
+        'operations' => 'clipboard-document-list',
+        'people' => 'user-group',
+        'treasury' => 'banknotes',
+        'funding' => 'hand-raised',
+        'micro' => 'sparkles',
+        'entries' => 'book-open',
+        'reports' => 'chart-bar',
+        'settings' => 'cog-6-tooth',
+    ],
+
+    /* The reports in parts, as the side menu shows them. */
+    'sections' => [
+        'reports' => [
+            'statements' => ['tb', 'statements', 'statement', 'rbalances'],
+            'donors' => ['rdonorfin', 'rexp', 'rrev'],
+            'control' => ['recon', 'uncomp', 'xreserve', 'advances'],
+            'other' => ['rfixed', 'rattach'],
+        ],
     ],
 
     'paths' => [
@@ -96,7 +120,6 @@ return [
         'loans' => 'reports/loan-collection',
 
         'chart' => 'chart',
-
         'users' => 'settings/users',
         'cities' => 'settings/cities',
         'programs' => 'settings/programs',
@@ -113,7 +136,7 @@ return [
      * advances screen) and the old program's monthly approvals. The open advances came back on 2026-11-26 (role review):
      * the project manager follows their projects' advances there.
      */
-    'hidden' => ['single', 'receipt', 'approval', 'salaries', 'employees', 'log', 'rcash', 'mapprovals'],
+    'hidden' => ['inbox', 'operations', 'microhome', 'reports', 'single', 'receipt', 'approval', 'employees', 'log', 'rcash', 'mapprovals'],
 
     /*
      * Hidden screens another one fully covers (2026-11-26): they leave the users' permission list, so nobody is given
