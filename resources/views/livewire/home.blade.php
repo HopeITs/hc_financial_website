@@ -39,10 +39,10 @@
     </section>
 
     {{--
-        The desk: the person's panels on twelve columns, each loading by itself. Each panel is handled directly, like a
-        window: its controls show when the pointer is over it (always on touch screens): the grip drags it, "−" folds it
-        into a tile, the square enlarges it to the full width and back, "⋯" holds the rest, and its corner resizes it.
-        A link of the top menu dropped here becomes a page card.
+        The desk (in the manner of HC Tracking's desk): each panel is a card with a header bar that is always on view.
+        Drag the bar to move the panel (resources/js/desk-drag.js; on a touch screen, press and hold it first); "−"
+        folds it into a tile, the square enlarges it to the full width and back, "⋯" holds the rest, and the corner at
+        the bottom resizes it. A link of the top menu dropped here becomes a page card.
     --}}
     <div
         x-data="{ over: false }"
@@ -50,8 +50,7 @@
         x-on:dragleave.self="over = false"
         x-on:drop="if ($event.dataTransfer.types.includes('text/uri-list')) { $event.preventDefault(); over = false; $wire.addPageFromUrl($event.dataTransfer.getData('text/uri-list')) }"
         x-bind:class="over ? 'outline-2 outline-dashed outline-offset-8 outline-primary rounded-2xl' : ''"
-        class="grid grid-cols-1 items-start gap-x-5 gap-y-8 lg:grid-cols-12"
-        wire:sort="sortPanels"
+        class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
         data-desk-grid
         data-test="desk-grid"
     >
@@ -59,22 +58,25 @@
             @php($panel = $entry['panel'])
             <section
                 wire:key="desk-{{ $panel }}"
-                wire:sort:item="{{ $panel }}"
                 x-data="deskResize({{ \Illuminate\Support\Js::from($panel) }}, {{ \Illuminate\Support\Js::from($entry['size']) }})"
-                x-bind:class="resizing ? 'rounded-2xl ring-2 ring-primary ring-offset-4 dark:ring-offset-surface-0' : ''"
-                @class(['group relative flex min-w-0 flex-col', $spans[$entry['size']] ?? 'lg:col-span-12'])
+                x-bind:class="resizing ? 'ring-2 ring-primary ring-offset-4 dark:ring-offset-surface-0' : ''"
+                @class(['desk-card', $spans[$entry['size']] ?? 'lg:col-span-12'])
+                data-desk-panel="{{ $panel }}"
+                data-title="{{ $panelTitle($panel) }}"
                 data-test="desk-panel-{{ $panel }}"
             >
-                {{-- The panel's controls, on its top edge. --}}
-                <div class="absolute -top-4 end-4 z-20 flex items-center gap-0.5 rounded-full border border-secondary-soft bg-white px-1 py-0.5 opacity-0 shadow-card transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 dark:border-line dark:bg-surface-2" data-test="desk-tools-{{ $panel }}">
+                {{-- The header bar: always on view; drag it to move the panel. --}}
+                <header class="desk-bar" data-desk-handle title="{{ __('home.desk.drag') }}" data-test="desk-tools-{{ $panel }}">
+                    <span class="desk-grip" aria-hidden="true" data-test="desk-drag-{{ $panel }}"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                    <flux:icon :name="$panelIcon($panel)" variant="micro" class="size-4 shrink-0 text-primary dark:text-brand-text" />
+                    <span class="desk-title">{{ $panelTitle($panel) }}</span>
                     @if ($entry['pinned'])
-                        <flux:icon name="bookmark" variant="micro" class="mx-1 size-3.5 text-primary dark:text-brand-text" :title="__('home.desk.pinned')" />
+                        <flux:icon name="bookmark" variant="micro" class="size-3.5 shrink-0 text-primary dark:text-brand-text" :title="__('home.desk.pinned')" />
                     @endif
-                    <x-ui.button size="xs" tone="ghost" icon="bars-3" wire:sort:handle class="cursor-grab rounded-full! active:cursor-grabbing" :aria-label="__('home.desk.drag')" :tooltip="__('home.desk.drag')" data-test="desk-drag-{{ $panel }}" />
-                    <x-ui.button size="xs" tone="ghost" icon="minus" wire:click="toggleFold('{{ $panel }}')" class="rounded-full!" :aria-label="__('home.desk.fold')" :tooltip="__('home.desk.fold')" data-test="desk-fold-{{ $panel }}" />
-                    <x-ui.button size="xs" tone="ghost" :icon="$entry['size'] === 'full' ? 'arrows-pointing-in' : 'stop'" wire:click="toggleWide('{{ $panel }}')" class="rounded-full!" :aria-label="$entry['size'] === 'full' ? __('home.desk.narrow') : __('home.desk.wide')" :tooltip="$entry['size'] === 'full' ? __('home.desk.narrow') : __('home.desk.wide')" data-test="desk-wide-{{ $panel }}" />
+                    <x-ui.button size="xs" tone="ghost" icon="minus" wire:click="toggleFold('{{ $panel }}')" :aria-label="__('home.desk.fold')" :tooltip="__('home.desk.fold')" data-test="desk-fold-{{ $panel }}" />
+                    <x-ui.button size="xs" tone="ghost" :icon="$entry['size'] === 'full' ? 'arrows-pointing-in' : 'arrows-pointing-out'" wire:click="toggleWide('{{ $panel }}')" class="max-lg:hidden" :aria-label="$entry['size'] === 'full' ? __('home.desk.narrow') : __('home.desk.wide')" :tooltip="$entry['size'] === 'full' ? __('home.desk.narrow') : __('home.desk.wide')" data-test="desk-wide-{{ $panel }}" />
                     <flux:dropdown position="bottom" align="end">
-                        <x-ui.button size="xs" tone="ghost" icon="ellipsis-horizontal" class="rounded-full!" :aria-label="__('home.desk.more_actions')" data-test="desk-menu-{{ $panel }}" />
+                        <x-ui.button size="xs" tone="ghost" icon="ellipsis-horizontal" :aria-label="__('home.desk.more_actions')" data-test="desk-menu-{{ $panel }}" />
                         <flux:menu>
                             <flux:menu.heading>{{ __('home.desk.size') }}</flux:menu.heading>
                             @foreach ($sizeNames as $size => $sizeName)
@@ -92,11 +94,12 @@
                             <flux:menu.item wire:click="removePanel('{{ $panel }}')" icon="x-mark" variant="danger" data-test="desk-remove-{{ $panel }}">{{ __('home.desk.remove') }}</flux:menu.item>
                         </flux:menu>
                     </flux:dropdown>
-                </div>
+                </header>
 
+                <div class="desk-body">
                 @if (str_starts_with($panel, $pagePrefix))
                     @php($screen = substr($panel, strlen($pagePrefix)))
-                    <a href="{{ route(\App\Support\Navigation::routeName($screen)) }}" wire:navigate class="group/card flex h-full min-h-28 flex-col justify-between gap-3 rounded-2xl border border-secondary-soft bg-white p-5 shadow-card transition-shadow hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-primary dark:border-line dark:bg-surface-1 dark:shadow-raised" data-test="desk-page-card-{{ $screen }}">
+                    <a href="{{ route(\App\Support\Navigation::routeName($screen)) }}" wire:navigate class="group/card flex min-h-24 flex-col justify-between gap-3 rounded-b-2xl p-5 focus-visible:outline-2 focus-visible:outline-primary" data-test="desk-page-card-{{ $screen }}">
                         <span class="flex items-start justify-between gap-3">
                             <span class="flex min-w-0 flex-col gap-1">
                                 <span class="text-xs font-bold uppercase tracking-widest text-secondary-light rtl:tracking-normal dark:text-ink-faint">{{ __('navigation.groups.'.(\App\Support\Navigation::groupOf($screen) ?? 'home')) }}</span>
@@ -123,8 +126,8 @@
                             <livewire:home-panels :panel="$panel" :key="'panel-'.$panel" />
                             @break
                         @case('projects')
-                            <div class="flex flex-col gap-4">
-                                <div class="grid grid-cols-2 gap-3 xl:grid-cols-4" data-test="home-totals">
+                            <div class="flex flex-col gap-4 pt-4">
+                                <div class="grid grid-cols-2 gap-3 px-4 xl:grid-cols-4" data-test="home-totals">
                                     <x-ui.stat-tile :label="__('home.stat_projects')" :value="$stats['projects']" icon="folder" />
                                     <x-ui.stat-tile :label="__('home.stat_cities')" :value="$stats['cities']" icon="map-pin" />
                                     <x-ui.stat-tile :label="__('home.stat_usd')" :value="$stats['usd']" unit="USD" icon="banknotes" tone="good" />
@@ -180,17 +183,11 @@
                     @endswitch
                 @endif
 
+                </div>
+
                 {{-- The corner: drag it to resize the panel (wide screens only; the desk is one column on phones). --}}
-                <span
-                    x-on:pointerdown="start($event)"
-                    class="absolute -bottom-2 -end-2 z-20 hidden size-5 cursor-ew-resize items-center justify-center rounded-full border border-secondary-soft bg-white text-secondary-medium opacity-0 shadow-card transition-opacity group-hover:opacity-100 lg:flex dark:border-line dark:bg-surface-2 dark:text-ink-muted"
-                    title="{{ __('home.desk.resize') }}"
-                    aria-hidden="true"
-                    data-test="desk-corner-{{ $panel }}"
-                >
-                    <flux:icon name="chevron-up-down" variant="micro" class="size-3 rotate-90" />
-                </span>
-                <span x-show="resizing" x-cloak x-text="{{ \Illuminate\Support\Js::from($sizeNames) }}[preview]" class="absolute top-3 start-1/2 z-30 -translate-x-1/2 rounded-full bg-secondary-dark px-3 py-1 text-xs font-bold text-white rtl:translate-x-1/2 dark:bg-ink dark:text-surface-0"></span>
+                <span x-on:pointerdown="start($event)" class="desk-corner" title="{{ __('home.desk.resize') }}" aria-hidden="true" data-test="desk-corner-{{ $panel }}"></span>
+                <span x-show="resizing" x-cloak x-text="{{ \Illuminate\Support\Js::from($sizeNames) }}[preview]" class="absolute top-12 start-1/2 z-30 -translate-x-1/2 rounded-full bg-secondary-dark px-3 py-1 text-xs font-bold text-white rtl:translate-x-1/2 dark:bg-ink dark:text-surface-0"></span>
             </section>
         @endforeach
 

@@ -1,0 +1,157 @@
+/*
+ * The home page's desk (finance feedback of 2026-12-02, after HC Tracking's desk): each panel is a card with a header
+ * bar that carries its buttons and drags it (resources/js/desk-drag.js). A panel's own inner card loses its frame
+ * inside the desk card, so there is one card, not a card in a card.
+ */
+
+@layer components {
+    .desk-card {
+        position: relative;
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        border: 1px solid var(--color-secondary-soft);
+        border-radius: 1rem;
+        background: var(--color-white);
+        box-shadow: var(--shadow-card);
+        transition: box-shadow 0.2s, opacity 0.2s, outline-color 0.2s;
+    }
+
+    .dark .desk-card {
+        border-color: var(--color-line);
+        background: var(--color-surface-1);
+        box-shadow: var(--shadow-raised);
+    }
+
+    .desk-card:hover {
+        box-shadow: var(--shadow-card-hover);
+    }
+
+    /* The header bar: the handle. */
+    .desk-bar {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        min-height: 2.5rem;
+        padding: 0.25rem 0.5rem;
+        border-bottom: 1px solid var(--color-secondary-soft);
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
+    }
+
+    .dark .desk-bar {
+        border-color: var(--color-line);
+    }
+
+    .desk-bar:active {
+        cursor: grabbing;
+    }
+
+    .desk-grip {
+        display: grid;
+        grid-template-columns: repeat(2, 3px);
+        gap: 3px;
+        padding: 0 0.375rem;
+        color: var(--color-secondary-light);
+    }
+
+    .desk-grip i {
+        width: 3px;
+        height: 3px;
+        border-radius: 9999px;
+        background: currentColor;
+    }
+
+    .desk-title {
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 0.75rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--color-secondary-medium);
+    }
+
+    [dir='rtl'] .desk-title {
+        font-size: 0.8125rem;
+        letter-spacing: 0;
+    }
+
+    .dark .desk-title {
+        color: var(--color-ink-muted);
+    }
+
+    /* The panel's own card sits inside the desk card without a second frame. */
+    .desk-body {
+        min-width: 0;
+    }
+
+    .desk-body [data-panel] {
+        border: 0;
+        border-radius: 0 0 1rem 1rem;
+        box-shadow: none;
+    }
+
+    /* Carried: the panel fades, the one it is over is outlined, a label follows the pointer. */
+    .desk-card[data-dragging] {
+        opacity: 0.4;
+    }
+
+    .desk-card[data-drop-target] {
+        outline: 2px dashed var(--color-primary);
+        outline-offset: 4px;
+    }
+
+    [data-desk-dragging],
+    [data-desk-dragging] * {
+        cursor: grabbing !important;
+    }
+
+    .desk-ghost {
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 60;
+        pointer-events: none;
+        max-width: 16rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        border-radius: 9999px;
+        background: var(--color-primary);
+        padding: 0.375rem 0.875rem;
+        font-size: 0.8125rem;
+        font-weight: 700;
+        color: var(--color-white);
+        box-shadow: var(--shadow-card-hover);
+    }
+
+    /* The corner that resizes the panel (resources/js/desk-resize.js). */
+    .desk-corner {
+        position: absolute;
+        inset-block-end: 0.375rem;
+        inset-inline-end: 0.375rem;
+        z-index: 5;
+        display: none;
+        width: 1rem;
+        height: 1rem;
+        cursor: ew-resize;
+        border-inline-end: 2px solid var(--color-secondary-light);
+        border-block-end: 2px solid var(--color-secondary-light);
+        border-end-end-radius: 0.375rem;
+    }
+
+    @media (min-width: 64rem) {
+        .desk-corner {
+            display: block;
+        }
+    }
+
+    .desk-corner:hover {
+        border-color: var(--color-primary);
+    }
+}
