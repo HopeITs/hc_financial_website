@@ -88,3 +88,26 @@ it('hands the accounts to the sidebar tree as data', function () {
         ->and($html)->toContain('Aleppo main safe')
         ->and($html)->toContain('1111');
 });
+
+it('folds the chart into a tree, and a search keeps the path down to what it finds', function () {
+    $flatten = function (array $nodes) use (&$flatten): array {
+        $codes = [];
+        foreach ($nodes as $node) {
+            $codes = [...$codes, $node['account']->code, ...$flatten($node['children'])];
+        }
+
+        return $codes;
+    };
+
+    $page = Livewire::actingAs(chartUser())->test(Chart::class)
+        ->assertSeeHtml('data-test="chart-node-1000"')
+        ->assertSeeHtml('data-test="row-1111"')
+        ->assertViewHas('tree', fn (array $tree): bool => array_map(fn (array $node): string => $node['account']->code, $tree) === ['1000', '2000', '3000', '4000', '5000']);
+
+    $page->set('search', 'Aleppo main safe')
+        ->assertViewHas('tree', fn (array $tree): bool => in_array('1000', $flatten($tree), true)
+            && in_array('1111', $flatten($tree), true)
+            && ! in_array('2000', $flatten($tree), true))
+        ->set('classFilter', 'expenses')
+        ->assertSee(__('chart.no_match'));
+});

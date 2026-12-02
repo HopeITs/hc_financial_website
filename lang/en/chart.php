@@ -61,6 +61,8 @@ return [
     'all_classes' => 'All classes',
     'posting_only' => 'Posting accounts only',
     'all_accounts' => 'Accounts',
+    'open_all' => 'Open all',
+    'close_all' => 'Close all',
     'class' => 'Class',
     'parent' => 'Parent account',
     'no_parent' => 'None (top level)',

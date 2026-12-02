@@ -16,6 +16,7 @@ use App\Services\Ledger\NetAssets;
 use App\Services\Treasury\DailyValuation;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -436,6 +437,7 @@ class Chart extends Component
         }
 
         return view('livewire.chart', [
+            'tree' => $account === null && ! $this->postingOnly ? $this->tree($listed) : [],
             'account' => $account,
             'path' => $path,
             'children' => $account ? GlAccount::query()->where('parent_code', $account->code)->orderBy('code')->get() : collect(),
@@ -468,5 +470,44 @@ class Chart extends Component
             'sides' => NormalSide::cases(),
             'currencies' => [...app(Currencies::class)->codes(), 'Any'],
         ]);
+    }
+
+    /**
+     * The listed accounts as a tree that folds like an agreement's budget (finance feedback of 2026-12-02): each
+     * account under its parent, with the parents of a matching account kept so a search still shows where it sits.
+     *
+     * @param  Collection<int, GlAccount>  $listed
+     * @return list<array{account: GlAccount, depth: int, postings: int, children: list<array<string, mixed>>}>
+     */
+    private function tree(Collection $listed): array
+    {
+        $all = GlAccount::query()->orderBy('code')->get()->keyBy('code');
+        $shown = [];
+
+        foreach ($listed as $account) {
+            for ($step = $all->get($account->code); $step !== null && ! isset($shown[$step->code]); $step = $step->parent_code ? $all->get($step->parent_code) : null) {
+                $shown[$step->code] = $step;
+            }
+        }
+
+        $byParent = collect($shown)->sortKeys()->groupBy(fn (GlAccount $account): string => (string) $account->parent_code);
+
+        $build = function (string $parent, int $depth) use (&$build, $byParent): array {
+            return $byParent->get($parent, collect())->map(function (GlAccount $account) use (&$build, $depth): array {
+                $children = $build($account->code, $depth + 1);
+
+                return [
+                    'account' => $account,
+                    'depth' => $depth,
+                    'postings' => $account->level === AccountLevel::Posting ? 1 : array_sum(array_column($children, 'postings')),
+                    'children' => $children,
+                ];
+            })->values()->all();
+        };
+
+        // An account whose parent is missing from the chart still shows, at the top.
+        $roots = $byParent->keys()->filter(fn (string $parent): bool => $parent === '' || ! isset($shown[$parent]))->all();
+
+        return array_merge(...array_map(fn (string $parent): array => $build($parent, 0), array_values($roots ?: [''])));
     }
 }
