@@ -45,7 +45,8 @@
 
         return $parts;
     };
-    $canAllReports = $user?->canOnScreen('reports') ?? false;
+    // A group's own page, linked at the end of its lines: every report, every operation in its order (2026-12-02).
+    $overview = ['operations' => 'operations', 'reports' => 'reports'];
 @endphp
 
 <style>
@@ -241,9 +242,10 @@
                             </div>
                         @endforeach
                     @endforeach
-                    @if ($group === 'reports' && $canAllReports)
-                        <a href="{{ route(\App\Support\Navigation::routeName('reports')) }}" wire:navigate class="side-link side-link-more" x-show="q === ''" @if ($current === 'reports') aria-current="page" @endif data-test="menu-all-reports">
-                            <span class="side-link-label">{{ __('navigation.menu.all_reports') }}</span>
+                    {{-- The group's own page, at the end of its lines: "All reports", "All operations" (2026-12-02). --}}
+                    @if (isset($overview[$group]) && ($user?->canOnScreen($overview[$group]) ?? false))
+                        <a href="{{ route(\App\Support\Navigation::routeName($overview[$group])) }}" wire:navigate class="side-link side-link-more" x-show="q === ''" @if ($current === $overview[$group]) aria-current="page" @endif data-test="menu-all-{{ $group }}">
+                            <span class="side-link-label">{{ __('navigation.menu.all_'.$group) }}</span>
                             <flux:icon name="arrow-right" variant="micro" class="side-small rtl:-scale-x-100" />
                         </a>
                     @endif

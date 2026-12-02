@@ -50,6 +50,11 @@ it('keeps the payment and receipt vouchers out of the menu, still open from the 
     expect(collect(Navigation::visibleGroups($ann))->flatten())->not->toContain('single')->not->toContain('receipt')
         ->and(Navigation::visibleGroups($ann)['operations'])->toContain('purchases');
 
+    // The operations page is "All operations" at the end of the daily operations in the side menu (2026-12-02).
+    $this->actingAs($ann)->get(route('operations'))->assertOk()
+        ->assertSeeHtml('data-test="menu-all-operations"')
+        ->assertSee(__('navigation.menu.all_operations'));
+
     $this->actingAs($ann)->get(route(Navigation::routeName('single')))->assertOk();
     $this->actingAs($ann)->get(route(Navigation::routeName('receipt')))->assertOk();
 });
