@@ -8,7 +8,6 @@ import './modal-shell';
 import './scroll-lock';
 import './section-rail';
 import './sidebar-resize';
-import './side-menu';
 import './page-tabs';
 import './paged-table';
 import './unsaved-guard';
