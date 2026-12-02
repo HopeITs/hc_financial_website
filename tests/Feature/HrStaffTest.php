@@ -32,7 +32,8 @@ beforeEach(function () {
     seedChartWithTestProjects();
     Cache::flush();
 
-    config(['database.connections.hr' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => false]]);
+    // HR's tables carry the server's prefix (hchr_employees, ...), as on the server.
+    config(['database.connections.hr' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => 'hchr_', 'foreign_key_constraints' => false]]);
     DB::purge('hr');
     $schema = Schema::connection('hr');
     $schema->create('employees', function (Blueprint $table) {
@@ -157,7 +158,7 @@ it('stays off while HR is not set up', function () {
 it('tells IT which of HR\'s tables or columns it cannot read', function () {
     Schema::connection('hr')->drop('positions');
 
-    expect(app(HrStaff::class)->problem())->toContain('"positions" cannot be read');
+    expect(app(HrStaff::class)->problem())->toContain('"hchr_positions" cannot be read');
     $this->artisan('hr:sync-staff')->assertFailed();
 
     // The register shows the same reason, to pass on to IT.
