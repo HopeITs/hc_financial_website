@@ -70,7 +70,7 @@ it('greets the person and arranges their desk: move, resize, remove, add, and ba
         ->call('resizePanel', 'liquidity');
 
     $layout = $desk->layoutFor($fadi);
-    expect($layout[0])->toBe(['panel' => 'liquidity', 'size' => 'full'])
+    expect($layout[0])->toBe(['panel' => 'liquidity', 'size' => 'full', 'pinned' => false, 'folded' => false])
         ->and(array_column($layout, 'panel'))->not->toContain('rates');
 
     $page->call('addPanel', 'rates');
@@ -78,6 +78,68 @@ it('greets the person and arranges their desk: move, resize, remove, add, and ba
 
     $page->call('resetDesk');
     expect($desk->layoutFor($fadi))->toBe($desk->defaultFor($fadi));
+});
+
+it('pins a panel to the top, folds one into a tile, and drags one to a new place', function () {
+    $fadi = deskUser(RoleId::FinancialManager, 'Fadi');
+    $desk = app(Desk::class);
+
+    $page = Livewire::actingAs($fadi)->test(Home::class)
+        ->call('customize')
+        ->call('togglePin', 'funding')
+        ->call('toggleFold', 'rates')
+        ->assertSeeHtml('data-test="desk-unfold-rates"')
+        ->assertDontSeeHtml('data-test="desk-panel-rates"');
+
+    $layout = $desk->layoutFor($fadi);
+    expect($layout[0]['panel'])->toBe('funding')
+        ->and($layout[0]['pinned'])->toBeTrue()
+        ->and(collect($layout)->firstWhere('panel', 'rates')['folded'])->toBeTrue();
+
+    // Open panels only: waiting is second after the pinned funding; dragged to the end it goes last of the open ones.
+    $page->call('sortPanels', 'waiting', 99);
+    $open = array_column(array_values(array_filter($desk->layoutFor($fadi), fn (array $entry): bool => ! $entry['folded'])), 'panel');
+    expect(end($open))->toBe('waiting');
+
+    $page->call('toggleFold', 'rates')->assertSeeHtml('data-test="desk-panel-rates"');
+});
+
+it('puts pages on the desk as cards, from the list or dragged from the menu, and only pages the role may open', function () {
+    $fadi = deskUser(RoleId::FinancialManager, 'Fadi');
+    $emp = deskUser(RoleId::Employee, 'Emp');
+    $desk = app(Desk::class);
+
+    Livewire::actingAs($fadi)->test(Home::class)
+        ->call('addPage', 'tb')
+        ->assertSeeHtml('data-test="desk-page-card-tb"')
+        ->call('addPageFromUrl', url('/reports/financial-statements'))
+        ->assertSeeHtml('data-test="desk-page-card-statements"')
+        ->call('addPageFromUrl', 'https://example.com/nowhere')
+        ->assertDispatched('desk-drop-refused');
+
+    Livewire::actingAs($emp)->test(Home::class)->call('addPage', 'tb');
+
+    expect(array_column($desk->layoutFor($fadi), 'panel'))->toContain('page:tb', 'page:statements')
+        ->and(array_column($desk->layoutFor($emp), 'panel'))->not->toContain('page:tb');
+});
+
+it('puts a ready layout on the desk, and Undo brings back the one before', function () {
+    $fadi = deskUser(RoleId::FinancialManager, 'Fadi');
+    $desk = app(Desk::class);
+    $before = $desk->layoutFor($fadi);
+
+    expect($desk->readyFor($fadi))->toHaveKey('approvals');
+
+    Livewire::actingAs($fadi)->test(Home::class)
+        ->call('customize')
+        ->assertSeeHtml('data-test="desk-ready-approvals"')
+        ->call('applyLayout', 'approvals')
+        ->assertSeeHtml('data-test="desk-undo"')
+        ->call('undoChange')
+        ->assertDontSeeHtml('data-test="desk-undo"');
+
+    expect($desk->layoutFor($fadi))->toBe($before)
+        ->and($desk->isDefault($fadi))->toBeTrue();
 });
 
 it('never puts on a desk a panel the role may not see', function () {
