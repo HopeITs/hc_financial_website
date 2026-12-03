@@ -32,6 +32,7 @@
         @auth
             <x-shortcuts-help />
             <x-session-expired />
+            <x-request-feedback />
 
             @persist('assistant')
                 <livewire:assistant-panel />

@@ -32,4 +32,14 @@ return [
         'body' => 'You were signed out after a while without activity, so this page can no longer save. Sign in again to carry on.',
         'action' => 'Sign in again',
     ],
+    // A request on a page that did not go through (finance request of 2026-12-03): shown in a short message, not Livewire's raw window.
+    'request' => [
+        'server' => 'This did not go through because of a server error, and nothing of it was saved. Try again; if it keeps happening, tell the IT team.',
+        'forbidden' => 'You do not have permission for this.',
+        'missing' => 'This item no longer exists; someone may have deleted it. Reload the page.',
+        'busy' => 'The program is being updated right now. Try again in a few minutes.',
+        'too_many' => 'Too many requests in a short time. Wait a moment, then try again.',
+        'offline' => 'The internet connection is lost. What you typed stays on the page; save it once the connection is back.',
+        'online' => 'The connection is back.',
+    ],
 ];

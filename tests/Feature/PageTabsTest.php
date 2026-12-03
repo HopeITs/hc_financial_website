@@ -87,3 +87,13 @@ it('names each menu screen by its address and group, for a tab opened in the bac
         ->and(Navigation::groupOf('tb'))->toBe('reports')
         ->and(Navigation::groupOf('nothing'))->toBeNull();
 });
+
+it('says in a short message when a request does not go through, and when the connection goes or comes back', function () {
+    // Finance request of 2026-12-03: general polish of every signed-in page.
+    $html = $this->actingAs(tabsUser())->get('/chart')->getContent();
+
+    expect($html)->toContain('window.hcRequestFeedback')
+        ->and($html)->toContain(e(__('errors.request.forbidden')))
+        ->and($html)->toContain("window.addEventListener('offline'")
+        ->and($html)->toContain("a[wire\\\\:navigate]");
+});
