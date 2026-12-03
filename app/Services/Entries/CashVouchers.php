@@ -99,7 +99,7 @@ class CashVouchers
         $user = auth()->user();
         $limit = $user instanceof User ? app(ProjectAccess::class)->limitedTo($user) : null;
 
-        return GlProject::query()->where('is_general_account', false)
+        return GlProject::query()->inUse()->where('is_general_account', false)
             ->when($limit !== null, fn ($query) => $query->whereIn('code', $limit ?? []))
             ->orderBy('code')->get()->keyBy('code');
     }

@@ -79,7 +79,7 @@ class MicroFilesExcel extends ExcelDataset
         return [
             __('excel.sheet.projects') => [
                 'headings' => [__('excel.col.project'), __('excel.col.name_en'), __('excel.col.donor')],
-                'rows' => GlProject::query()->where('is_general_account', false)->orderBy('code')->get(['code', 'name', 'donor'])
+                'rows' => GlProject::query()->inUse()->where('is_general_account', false)->orderBy('code')->get(['code', 'name', 'donor'])
                     ->map(fn (GlProject $project): array => [$project->code, (string) $project->name, (string) $project->donor])->all(),
             ],
             __('excel.sheet.funds') => [

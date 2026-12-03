@@ -95,7 +95,7 @@ class MicroLoansExcel extends ExcelDataset
         return [
             __('excel.sheet.projects') => [
                 'headings' => [__('excel.col.project'), __('excel.col.name_en')],
-                'rows' => GlProject::query()->where('is_general_account', false)->orderBy('code')->get(['code', 'name'])->map(fn (GlProject $project): array => [$project->code, (string) $project->name])->all(),
+                'rows' => GlProject::query()->inUse()->where('is_general_account', false)->orderBy('code')->get(['code', 'name'])->map(fn (GlProject $project): array => [$project->code, (string) $project->name])->all(),
             ],
             __('excel.sheet.budget_lines') => [
                 'headings' => [__('excel.col.budget_line'), __('excel.col.project'), __('excel.col.account')],

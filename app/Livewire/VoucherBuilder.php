@@ -387,7 +387,7 @@ class VoucherBuilder extends Component
             'accountGroups' => $accounts->groupBy(fn (GlAccount $account) => $account->class->value),
             'currencyCodes' => app(Currencies::class)->codes(),
             'fixedCurrency' => $accounts->filter(fn (GlAccount $account) => app(Currencies::class)->isActive((string) $account->currency))->pluck('currency', 'code')->all(),
-            'projects' => GlProject::query()->when($this->projectLimit() !== null, fn ($query) => $query->whereIn('code', $this->projectLimit() ?? []))->orderBy('code')->get(['code', 'name']),
+            'projects' => GlProject::query()->inUse()->when($this->projectLimit() !== null, fn ($query) => $query->whereIn('code', $this->projectLimit() ?? []))->orderBy('code')->get(['code', 'name']),
             'projectRates' => GlProject::query()->where('donor_currency', '!=', 'USD')->where('donor_rate', '>', 0)->pluck('donor_rate', 'code')->all(),
             'budgetLines' => GlBudgetLine::query()->orderBy('key')->get(['key', 'project_code', 'account_code']),
             'types' => collect(VoucherType::cases())->reject(fn (VoucherType $case) => $case === VoucherType::Opening)->values()->all(),

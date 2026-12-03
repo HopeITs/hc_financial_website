@@ -40,7 +40,7 @@ return [
         'entries' => ['vouchers', 'journal', 'multi', 'chart', 'opening', 'assets', 'approval', 'single', 'receipt'],
         // The reports, in the parts of `sections` below; "All reports" is a link at their end.
         'reports' => ['reports', 'tb', 'statements', 'statement', 'rbalances', 'rdonorfin', 'rexp', 'rrev', 'recon', 'uncomp', 'xreserve', 'advances', 'rfixed', 'rattach', 'rcash', 'mapprovals'],
-        'settings' => ['users', 'currency', 'cities', 'programs', 'auditlog', 'employees', 'log'],
+        'settings' => ['users', 'projects', 'currency', 'cities', 'programs', 'auditlog', 'employees', 'log'],
     ],
 
     /* The icon of each group in the side menu (and of its line when the menu is folded to a rail). */
@@ -123,6 +123,7 @@ return [
         'users' => 'settings/users',
         'cities' => 'settings/cities',
         'programs' => 'settings/programs',
+        'projects' => 'settings/projects',
         'employees' => 'settings/employees',
         'log' => 'settings/log',
         'auditlog' => 'settings/audit-log',

@@ -338,7 +338,7 @@ class PointOfSale extends Component
                 ->when(! $this->mayEditOthers(), fn ($query) => $query->where('created_by', (int) $user->getAuthIdentifier()))
                 ->when($limit !== null, fn ($query) => $query->whereIn('project_code', $limit ?? []))
                 ->orderByDesc('day')->get(),
-            'projects' => $shift !== null ? [] : GlProject::query()->where('is_general_account', false)
+            'projects' => $shift !== null ? [] : GlProject::query()->inUse()->where('is_general_account', false)
                 ->when($limit !== null, fn ($query) => $query->whereIn('code', $limit ?? []))
                 ->orderBy('code')->get()->mapWithKeys(fn (GlProject $project): array => [$project->code => $project->code.' · '.$project->name])->all(),
             'cashAccounts' => $shift !== null ? [] : $vouchers->cashAccounts()->map(fn ($account): string => $account->code.' · '.($arabic ? $account->name_ar : $account->name_en).' ('.$account->currency.')')->all(),

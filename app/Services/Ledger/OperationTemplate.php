@@ -94,7 +94,7 @@ class OperationTemplate
 
         return [
             ['title' => (string) __('ledger.template.kinds'), 'headings' => $col('code', 'name'), 'rows' => array_map(fn (string $kind) => [$kind, (string) __('ledger.entry.kinds.'.$kind)], OperationEntry::KINDS)],
-            ['title' => (string) __('ledger.template.projects'), 'headings' => $col('code', 'name'), 'rows' => GlProject::query()->where('is_general_account', false)->orderBy('code')->get(['code', 'name'])->map(fn (GlProject $project) => [(string) $project->code, (string) $project->name])->values()->all()],
+            ['title' => (string) __('ledger.template.projects'), 'headings' => $col('code', 'name'), 'rows' => GlProject::query()->inUse()->where('is_general_account', false)->orderBy('code')->get(['code', 'name'])->map(fn (GlProject $project) => [(string) $project->code, (string) $project->name])->values()->all()],
             ['title' => (string) __('ledger.template.budget_lines'), 'headings' => $col('budget_line', 'project', 'account'), 'rows' => GlBudgetLine::query()->orderBy('key')->get(['key', 'project_code', 'account_code'])->map(fn (GlBudgetLine $line) => [(string) $line->key, (string) $line->project_code, (string) $line->account_code])->values()->all()],
             ['title' => (string) __('ledger.template.cash'), 'headings' => $col('code', 'name_en', 'name_ar', 'currency'), 'rows' => GlAccount::query()->where('is_cash', true)->where('level', 'posting')->where('is_active', true)->orderBy('code')->get()
                 ->map(fn (GlAccount $account) => [$account->code, $account->name_en, $account->name_ar, (string) $account->currency])->values()->all()],

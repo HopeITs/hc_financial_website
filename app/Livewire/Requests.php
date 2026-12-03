@@ -451,7 +451,7 @@ class Requests extends Component
 
         $choices = [];
 
-        foreach (GlProject::query()->when($limit !== null, fn (Builder $query) => $query->whereIn('code', $limit ?? []))->orderBy('code')->get(['code', 'name']) as $project) {
+        foreach (GlProject::query()->inUse()->when($limit !== null, fn (Builder $query) => $query->whereIn('code', $limit ?? []))->orderBy('code')->get(['code', 'name']) as $project) {
             $choices[$project->code] = $project->code.' · '.$project->name;
         }
 

@@ -179,7 +179,7 @@ class SingleEntry extends Component
             'cashAccounts' => $this->accounts(fn ($query) => $query->where('is_cash', true)),
             'incomeAccounts' => $this->accounts(fn ($query) => $query->where('class', 'income')),
             'expenseAccounts' => $this->accounts(fn ($query) => $query->where('class', 'expenses')),
-            'projects' => GlProject::query()->where('is_general_account', false)->orderBy('code')->get(['code', 'name']),
+            'projects' => GlProject::query()->inUse()->where('is_general_account', false)->orderBy('code')->get(['code', 'name']),
             'budgetLines' => GlBudgetLine::query()->when($this->project !== '', fn ($query) => $query->where('project_code', $this->project))->orderBy('key')->get(['key', 'project_code', 'account_code']),
             'fundSources' => FundSource::cases(),
             'cashCurrency' => $cash?->currency,
