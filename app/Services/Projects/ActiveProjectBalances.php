@@ -28,7 +28,7 @@ class ActiveProjectBalances
         $cash = $this->cash();
         $today = CarbonImmutable::today()->toDateString();
 
-        return GlProject::query()->where('is_general_account', false)
+        return GlProject::query()->inUse()->where('is_general_account', false)
             ->when($limitedTo !== null, fn ($query) => $query->whereIn('code', $limitedTo ?? []))
             ->when($city !== null, fn ($query) => $query->where('city', $city))
             ->orderBy('name')

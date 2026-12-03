@@ -838,7 +838,7 @@ class ContractPage extends Component
             'sharePercent' => $contract->projects->mapWithKeys(fn (ContractProject $share) => [$share->id => bccomp((string) $contract->amount, '0', 2) === 1
                 ? bcdiv(bcmul((string) $share->amount, '100', 6), (string) $contract->amount, 2)
                 : '0.00']),
-            'projects' => GlProject::query()->whereNotIn('code', $contract->projects->pluck('project_code'))->orderBy('code')->get(['code', 'name']),
+            'projects' => GlProject::query()->inUse()->whereNotIn('code', $contract->projects->pluck('project_code'))->orderBy('code')->get(['code', 'name']),
             'cities' => GlCity::query()->where('is_active', true)->orderBy('name')->get(),
             'canChange' => $canChange,
             'canChangeMoney' => $canChange && ! $contract->isApproved(),

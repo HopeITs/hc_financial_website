@@ -104,7 +104,7 @@ class FixedAssetsExcel extends ExcelDataset
             ],
             __('excel.sheet.projects') => [
                 'headings' => [__('excel.col.project'), __('excel.col.name')],
-                'rows' => GlProject::query()->orderBy('code')->get(['code', 'name'])->map(fn (GlProject $project): array => [$project->code, (string) $project->name])->all(),
+                'rows' => GlProject::query()->inUse()->orderBy('code')->get(['code', 'name'])->map(fn (GlProject $project): array => [$project->code, (string) $project->name])->all(),
             ],
             __('excel.sheet.conditions') => [
                 'headings' => [__('excel.col.condition'), __('excel.col.name_en'), __('excel.col.name_ar')],

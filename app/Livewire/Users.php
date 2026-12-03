@@ -729,7 +729,7 @@ class Users extends Component
      */
     private function projectChoices(): array
     {
-        return GlProject::query()->where('is_general_account', false)->orderBy('code')->pluck('name', 'code')
+        return GlProject::query()->inUse()->where('is_general_account', false)->orderBy('code')->pluck('name', 'code')
             ->map(fn (mixed $name): string => (string) $name)->all();
     }
 

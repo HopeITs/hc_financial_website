@@ -394,7 +394,7 @@ class PayrollScreen extends Component
             'payrolls' => Payroll::query()->with('project')->orderByDesc('month')->orderBy('project_code')->limit(120)->get(),
             'current' => $current,
             'totals' => $current !== null ? $payrolls->totals($current) : null,
-            'projects' => GlProject::query()
+            'projects' => GlProject::query()->inUse()
                 ->when(($limit = auth()->user() instanceof User ? app(ProjectAccess::class)->limitedTo(auth()->user()) : null) !== null, fn ($query) => $query->whereIn('code', $limit ?? []))
                 ->orderBy('code')->get()->mapWithKeys(fn (GlProject $project): array => [$project->code => $project->code.' · '.$project->name])->all(),
             'members' => $members = $this->tab === 'staff' ? $this->staffList() : collect(),

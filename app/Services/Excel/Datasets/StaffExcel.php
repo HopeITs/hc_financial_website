@@ -55,7 +55,7 @@ class StaffExcel extends ExcelDataset
         return [
             __('excel.sheet.projects') => [
                 'headings' => [__('excel.col.project'), __('excel.col.name')],
-                'rows' => GlProject::query()->where('is_general_account', false)->orderBy('code')->get()->map(fn (GlProject $project): array => [$project->code, $project->name])->all(),
+                'rows' => GlProject::query()->inUse()->where('is_general_account', false)->orderBy('code')->get()->map(fn (GlProject $project): array => [$project->code, $project->name])->all(),
             ],
         ];
     }

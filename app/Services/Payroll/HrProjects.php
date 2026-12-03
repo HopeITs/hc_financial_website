@@ -149,7 +149,9 @@ class HrProjects
         $open = $contracts->filter(fn (Contract $contract): bool => $contract->isOpen());
         $contracts = $open->isNotEmpty() ? $open : $contracts;
 
-        $shares = ContractProject::query()->with('project')->whereIn('contract_id', $contracts->pluck('id')->all())->get();
+        // A stopped project is no longer offered (2026-12-03).
+        $shares = ContractProject::query()->with('project')->whereIn('contract_id', $contracts->pluck('id')->all())->get()
+            ->filter(fn (ContractProject $share): bool => $share->project !== null && ! $share->project->isStopped());
         $names = $this->cityNames()[$city] ?? [];
         $inCity = $shares->filter(fn (ContractProject $share): bool => $share->project !== null && in_array($this->plain((string) $share->project->city), $names, true));
         // An agreement with one project gives it, whatever city the project names.

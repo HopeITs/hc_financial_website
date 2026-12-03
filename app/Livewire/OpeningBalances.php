@@ -124,7 +124,7 @@ class OpeningBalances extends Component
             'accounts' => $accounts,
             // Each row's currency: that of the account kept in one currency, or USD.
             'rowCurrencies' => array_map(fn (array $row): string => $fixed[$row['debit']] ?? $fixed[$row['credit']] ?? 'USD', $this->rows),
-            'projects' => GlProject::query()
+            'projects' => GlProject::query()->inUse()
                 ->where(fn ($query) => $query->whereNull('city')->orWhere('city', '')->orWhere('city', $this->city))
                 ->orderByDesc('is_general_account')->orderBy('code')->get(['code', 'name', 'restriction', 'is_general_account']),
             'built' => $built,

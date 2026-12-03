@@ -324,7 +324,7 @@ class FixedAssetsScreen extends Component
             'totals' => $ready ? $this->totals($limit) : ['count' => 0, 'cost' => '0.00', 'in_use' => 0, 'in_store' => 0],
             'warehouses' => $ready ? Warehouse::query()->orderByDesc('active')->orderBy('name')->get() : collect(),
             'categories' => $ready ? AssetCategory::query()->orderBy('account_code')->get() : collect(),
-            'projects' => GlProject::query()->where('is_general_account', false)->when($limit !== null, fn ($query) => $query->whereIn('code', $limit ?? []))
+            'projects' => GlProject::query()->inUse()->where('is_general_account', false)->when($limit !== null, fn ($query) => $query->whereIn('code', $limit ?? []))
                 ->orderBy('code')->get()->mapWithKeys(fn (GlProject $project): array => [$project->code => $project->code.' · '.$project->name])->all(),
             'cashAccounts' => $vouchers->cashAccounts()->map(fn ($account): string => $account->code.' · '.($arabic ? $account->name_ar : $account->name_en).' ('.$account->currency.')')->all(),
             'toRegister' => $ready && $this->tab === 'receive' && $this->source === 'purchase' ? $assets->purchasesToRegister($limit) : [],
