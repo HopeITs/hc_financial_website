@@ -38,6 +38,18 @@ it('has Chrome-like tabs with a new tab button, a split screen, and a bare page 
         ->and($html)->toContain('data-shell-main');
 });
 
+it('lets a tab move between the main screen and the split screen, by its menu or by dragging it', function () {
+    // Finance request of 2026-12-03.
+    $html = $this->actingAs(tabsUser())->get('/chart')->getContent();
+
+    expect($html)->toContain('data-test="split-tabs"')
+        ->and($html)->toContain('data-test="page-tab-move"')
+        ->and($html)->toContain('data-test="drop-split"')
+        ->and($html)->toContain('data-test="drop-main"')
+        ->and($html)->toContain(e(__('common.tabs.move_split')))
+        ->and($html)->toContain(e(__('common.tabs.drop_split')));
+});
+
 it('names each menu screen by its address and group, for a tab opened in the background', function () {
     $screens = Navigation::tabScreens();
 

@@ -51,5 +51,9 @@ return [
         'split_close' => 'Close the split screen',
         'split_swap' => 'Swap the two sides',
         'split_resize' => 'Drag to resize; double-click to reset',
+        'move_split' => 'Move to the split screen',
+        'move_main' => 'Move to the main screen',
+        'drop_main' => 'Drop here to open it in the main screen',
+        'drop_split' => 'Drop here to open it in the split screen',
     ],
 ];
