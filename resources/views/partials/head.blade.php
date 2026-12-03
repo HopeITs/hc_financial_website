@@ -32,7 +32,16 @@
 
 {{-- A page shown in the split screen's pane (components/navigation/page-tabs) is bare: no top bar, menu, tabs or footer. --}}
 <script>
-    try { if (window.self !== window.top) document.documentElement.dataset.embedded = ''; } catch (e) { document.documentElement.dataset.embedded = ''; }
+    (() => {
+        let inPane = true;
+        try { inPane = window.self !== window.top; } catch (e) {}
+        if (! inPane) { return; }
+        // Moving to another page inside the pane replaces <html>'s attributes; the mark comes back before it is shown.
+        const mark = () => { document.documentElement.dataset.embedded = ''; };
+        mark();
+        document.addEventListener('livewire:navigating', (event) => event.detail?.onSwap?.(mark));
+        document.addEventListener('livewire:navigated', mark);
+    })();
 </script>
 <style>
     html[data-embedded] [data-top-bar-actions], html[data-embedded] [data-navigation-sidebar], html[data-embedded] [data-page-tabs],

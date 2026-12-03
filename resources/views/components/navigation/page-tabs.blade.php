@@ -102,6 +102,8 @@
     [data-unfocused] .ct-icon { opacity: 0.55; }
     html[data-ct-dragging] .ct-tab { transition: background-color 0.15s, color 0.15s, opacity 0.15s; }
     .ct-split-head { position: relative; }
+    .ct-here { flex-shrink: 0; align-self: center; margin-bottom: 0.2rem; border-radius: 9999px; background: var(--color-ground); padding: 0.15rem 0.6rem; font-size: 0.7rem; font-weight: 600; color: var(--color-secondary-medium); white-space: nowrap; }
+    .dark .ct-here { background: var(--color-surface-0); color: var(--color-ink-muted); }
 </style>
 
 <script>
@@ -135,6 +137,8 @@
             // The tab being dragged, kept outside Alpine so following the pointer costs nothing.
             let drag = null;
             let justDragged = false;
+            // When the side menu was last used, so a page it opens can be sent to the side in focus.
+            let menuUsedAt = 0;
 
             return {
                 tabs: [], activeId: null, menu: null, icons: {}, loading: false, closed: [],
@@ -168,6 +172,9 @@
                     document.addEventListener('pointerdown', (event) => this.focusFrom(event.target), true);
                     ['mousedown', 'mouseup', 'click'].forEach((type) => window.addEventListener(type, (event) => this.menuToPane(event), true));
                     document.addEventListener('pointerover', (event) => this.menuHover(event), true);
+                    // Whatever way the side menu opens a page (a link, Enter in its search), it goes to the side in focus.
+                    ['pointerdown', 'keydown'].forEach((type) => document.addEventListener(type, (event) => { if (event.target.closest?.('[data-navigation-sidebar]')) { menuUsedAt = Date.now(); } }, true));
+                    document.addEventListener('alpine:navigate', (event) => this.menuNavigate(event));
                     document.addEventListener('keydown', (event) => this.keys(event));
                     window.addEventListener('message', (event) => this.fromPane(event));
                     window.addEventListener('resize', () => this.layoutSplit());
@@ -277,6 +284,18 @@
                     if (event.type !== 'click') { return; }
                     event.preventDefault();
                     this.navigatePane(found.url.pathname + found.url.search);
+                },
+
+                /** A page the side menu opens by itself (Livewire.navigate) goes to the pane when the pane is in focus. */
+                menuNavigate(event) {
+                    if (this.focusSide() !== 'split' || Date.now() - menuUsedAt > 2000 || ! event.detail?.url) { return; }
+                    const url = new URL(event.detail.url, window.location.href);
+                    if (url.origin !== window.location.origin) { return; }
+                    menuUsedAt = 0;
+                    event.preventDefault();
+                    // The main side is not moving after all.
+                    setTimeout(() => { this.loading = false; }, 0);
+                    this.navigatePane(url.pathname + url.search);
                 },
 
                 /** Pointing at a side menu link loads its page ahead in the pane, when that is where it will open. */
@@ -868,6 +887,7 @@
                     </template>
                     <button type="button" class="ct-tool" x-on:click="newTab('split')" title="{{ __('common.tabs.new_tab') }}" aria-label="{{ __('common.tabs.new_tab') }}"><flux:icon.plus variant="micro" class="size-4" /></button>
                 </div>
+                <span class="ct-here" x-show="focusSide() === 'split'" x-cloak data-test="split-menu-here">{{ __('common.tabs.menu_here') }}</span>
                 <button type="button" class="ct-tool" x-on:click="swapSplit()" title="{{ __('common.tabs.split_swap') }}" aria-label="{{ __('common.tabs.split_swap') }}" data-test="split-swap"><flux:icon name="arrows-right-left" variant="micro" class="size-4" /></button>
                 <button type="button" class="ct-tool" x-on:click="closeSplit()" title="{{ __('common.tabs.split_close') }}" aria-label="{{ __('common.tabs.split_close') }}" data-test="split-close"><flux:icon name="x-mark" variant="micro" class="size-4" /></button>
             </div>
