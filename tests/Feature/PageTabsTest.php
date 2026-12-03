@@ -59,6 +59,16 @@ it('keeps the split screen\'s pages loaded and lets the side menu open pages in 
         ->and($html)->toContain('pointerDown($event, tab)');
 });
 
+it('loads tabs ahead, keeps the split screen out of the page swap, and shows no red loading line', function () {
+    // Finance request of 2026-12-03: smoother tabs; the blue loading line is enough.
+    $html = $this->actingAs(tabsUser())->get('/chart')->getContent();
+
+    expect($html)->toContain('data-ct-prefetch x-navigate.hover')
+        ->and($html)->toContain('data-ct-pane')
+        ->and($html)->toContain("['mousedown', 'mouseup', 'click']")
+        ->and($html)->not->toContain('ct-progress');
+});
+
 it('names each menu screen by its address and group, for a tab opened in the background', function () {
     $screens = Navigation::tabScreens();
 
