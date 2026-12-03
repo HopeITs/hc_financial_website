@@ -2,7 +2,8 @@
 <div
     role="tab"
     tabindex="0"
-    draggable="true"
+    draggable="false"
+    :data-tab-id="tab.id"
     :aria-selected="isActive(tab).toString()"
     :data-active="isActive(tab) ? '' : null"
     :data-pinned="tab.pinned ? '' : null"
@@ -10,15 +11,12 @@
     :title="tab.title"
     class="ct-tab"
     :class="{ 'ct-fresh': tab.fresh, 'ct-closing': tab.closing }"
-    x-on:click="activate(tab)"
+    x-on:click="clicked(tab)"
     x-on:keydown.enter.prevent="activate(tab)"
     x-on:auxclick.prevent="$event.button === 1 && close(tab)"
     x-on:mousedown="$event.button === 1 && $event.preventDefault()"
     x-on:contextmenu.prevent="openMenu($event, tab)"
-    x-on:dragstart="dragStart($event, tab)"
-    x-on:dragover="dragOverTab($event, tab)"
-    x-on:drop.prevent.stop="dropOnTab(tab)"
-    x-on:dragend="dragEnd()"
+    x-on:pointerdown="pointerDown($event, tab)"
     data-test="{{ $side === 'split' ? 'split-tab' : 'page-tab' }}"
 >
     <span class="ct-icon" aria-hidden="true">

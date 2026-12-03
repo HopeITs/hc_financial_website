@@ -50,6 +50,15 @@ it('lets a tab move between the main screen and the split screen, by its menu or
         ->and($html)->toContain(e(__('common.tabs.drop_split')));
 });
 
+it('keeps the split screen\'s pages loaded and lets the side menu open pages in the side in focus', function () {
+    // Finance request of 2026-12-03: no reload at every move, and the side menu opens pages in the second screen too.
+    $html = $this->actingAs(tabsUser())->get('/chart')->getContent();
+
+    expect($html)->toContain('x-for="id in frames"')
+        ->and($html)->toContain('menuToPane(event)')
+        ->and($html)->toContain('pointerDown($event, tab)');
+});
+
 it('names each menu screen by its address and group, for a tab opened in the background', function () {
     $screens = Navigation::tabScreens();
 
