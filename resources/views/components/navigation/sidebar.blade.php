@@ -181,7 +181,7 @@
     </div>
 
     <nav class="side-nav" aria-label="{{ __('navigation.menu.title') }}" data-test="menu-groups">
-        <a href="{{ route('home') }}" wire:navigate class="side-link side-link-top" @if ($current === 'home') aria-current="page" @endif x-show="q === ''" data-test="menu-home">
+        <a href="{{ route('home') }}" wire:navigate.hover class="side-link side-link-top" @if ($current === 'home') aria-current="page" @endif x-show="q === ''" data-test="menu-home">
             <flux:icon name="home" variant="outline" class="side-icon" />
             <span class="side-link-label">{{ __('navigation.menu.home') }}</span>
         </a>
@@ -191,7 +191,7 @@
             <div class="side-group" data-test="menu-favourites">
                 <p class="side-part">{{ __('navigation.menu.favourites') }}</p>
                 <template x-for="slug in favourites" :key="'fav-' + slug">
-                    <a :href="pages[slug].url" wire:navigate class="side-link" :aria-current="slug === current ? 'page' : null">
+                    <a :href="pages[slug].url" wire:navigate.hover class="side-link" :aria-current="slug === current ? 'page' : null">
                         <flux:icon name="star" variant="solid" class="side-small side-star" />
                         <span class="side-link-label" x-text="pages[slug].label"></span>
                     </a>
@@ -202,7 +202,7 @@
             <div class="side-group" data-test="menu-recent">
                 <p class="side-part">{{ __('navigation.menu.recent') }}</p>
                 <template x-for="slug in recentShown" :key="'recent-' + slug">
-                    <a :href="pages[slug].url" wire:navigate class="side-link">
+                    <a :href="pages[slug].url" wire:navigate.hover class="side-link">
                         <flux:icon name="clock" variant="micro" class="side-small" />
                         <span class="side-link-label" x-text="pages[slug].label"></span>
                     </a>
@@ -230,7 +230,7 @@
                         @endif
                         @foreach ($slugs as $screen)
                             <div class="side-line" x-show="matches('{{ $screen }}')" wire:key="menu-{{ $screen }}">
-                                <a href="{{ route(\App\Support\Navigation::routeName($screen)) }}" wire:navigate class="side-link" @if ($current === $screen) aria-current="page" @endif data-test="menu-link-{{ $screen }}">
+                                <a href="{{ route(\App\Support\Navigation::routeName($screen)) }}" wire:navigate.hover class="side-link" @if ($current === $screen) aria-current="page" @endif data-test="menu-link-{{ $screen }}">
                                     <span class="side-link-label">{{ __('navigation.screens.'.$screen) }}</span>
                                     @if (($badges[$screen] ?? 0) > 0)
                                         <span class="side-count nav-badge" data-test="badge-{{ $screen }}">{{ $badges[$screen] }}</span>
@@ -244,7 +244,7 @@
                     @endforeach
                     {{-- The group's own page, at the end of its lines: "All reports", "All operations" (2026-12-02). --}}
                     @if (isset($overview[$group]) && ($user?->canOnScreen($overview[$group]) ?? false))
-                        <a href="{{ route(\App\Support\Navigation::routeName($overview[$group])) }}" wire:navigate class="side-link side-link-more" x-show="q === ''" @if ($current === $overview[$group]) aria-current="page" @endif data-test="menu-all-{{ $group }}">
+                        <a href="{{ route(\App\Support\Navigation::routeName($overview[$group])) }}" wire:navigate.hover class="side-link side-link-more" x-show="q === ''" @if ($current === $overview[$group]) aria-current="page" @endif data-test="menu-all-{{ $group }}">
                             <span class="side-link-label">{{ __('navigation.menu.all_'.$group) }}</span>
                             <flux:icon name="arrow-right" variant="micro" class="side-small rtl:-scale-x-100" />
                         </a>

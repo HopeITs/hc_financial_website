@@ -18,11 +18,24 @@ function tabsUser(): User
 it('puts the page tabs above every signed-in page, kept across pages, with the page\'s menu group for its icon', function () {
     $html = $this->actingAs(tabsUser())->get('/chart')->getContent();
 
+    // The chart of accounts is under the accounting since the side menu (2026-12-02).
     expect($html)->toContain('x-persist="page-tabs"')
         ->and($html)->toContain('data-test="page-tabs"')
-        ->and($html)->toContain('data-page-tab data-group="chart"')
+        ->and($html)->toContain('data-page-tab data-group="entries"')
         ->and($html)->toContain('data-tab-icon="entries"')
         ->and($html)->toContain(__('common.tabs.close_others'));
+});
+
+it('has Chrome-like tabs with a new tab button, a split screen, and a bare page inside the split pane', function () {
+    // Finance request of 2026-12-03.
+    $html = $this->actingAs(tabsUser())->get('/chart')->getContent();
+
+    expect($html)->toContain('data-test="page-tab-new"')
+        ->and($html)->toContain('data-test="page-tab-split"')
+        ->and($html)->toContain('chromeTabs(')
+        ->and($html)->toContain(__('common.tabs.reopen'))
+        ->and($html)->toContain('html[data-embedded] [data-top-bar-actions]')
+        ->and($html)->toContain('data-shell-main');
 });
 
 it('names each menu screen by its address and group, for a tab opened in the background', function () {
