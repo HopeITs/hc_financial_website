@@ -124,6 +124,28 @@ return [
 
         // HC HR's database (finance request of 2026-12-02): its employees and contracts are read from here, never
         // written. Give it a user with SELECT only. Empty HR_DB_DATABASE switches the link off.
+        // HC Hub (HopeITs/hc-hub): HR and Tracking joined in one database, with HR's ids kept (finance request of
+        // 2026-12-03). Once HUB_DB_DATABASE is set, the links with HR and Tracking read the Hub instead of the two old
+        // databases (App\Support\DataLinks). Read only.
+        'hub' => [
+            'driver' => 'mysql',
+            'host' => env('HUB_DB_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('HUB_DB_PORT', env('DB_PORT', '3306')),
+            'database' => env('HUB_DB_DATABASE', ''),
+            'username' => env('HUB_DB_USERNAME', ''),
+            'password' => env('HUB_DB_PASSWORD', ''),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => env('DB_CHARSET', 'utf8mb4'),
+            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+
         'hr' => [
             'driver' => 'mysql',
             'host' => env('HR_DB_HOST', env('DB_HOST', '127.0.0.1')),

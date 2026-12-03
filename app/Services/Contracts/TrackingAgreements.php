@@ -11,6 +11,7 @@ use App\Models\Donor;
 use App\Models\GlProject;
 use App\Models\User;
 use App\Services\Ledger\Currencies;
+use App\Support\DataLinks;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -19,7 +20,8 @@ use Throwable;
 /**
  * The link with HC Tracking (finance request of 2026-12-01). Tracking keeps the funding agreements the programs team
  * signs (its `donor_proposal` table, with the proposal, the donor, the instalment schedule and the transfers); this
- * program reads them through the read-only `tracking` connection, never writes there.
+ * program reads them through the read-only `tracking` connection, never writes there; once HC Hub is set up, through
+ * the Hub's, where the same tables are (App\Support\DataLinks).
  *
  * An agreement of Tracking is imported as a draft agreement here, with its instalments, and stays linked by
  * `gl_contracts.tracking_agreement_id`: until it is approved it can be refreshed from Tracking, and its page shows
@@ -43,7 +45,7 @@ class TrackingAgreements
             return $this->reachable;
         }
 
-        if ((string) config('database.connections.'.self::CONNECTION.'.database') === '' || ! Schema::hasColumn('gl_contracts', 'tracking_agreement_id')) {
+        if ((string) config('database.connections.'.DataLinks::tracking().'.database') === '' || ! Schema::hasColumn('gl_contracts', 'tracking_agreement_id')) {
             return $this->reachable = false;
         }
 
@@ -338,7 +340,7 @@ class TrackingAgreements
 
     private function db(): ConnectionInterface
     {
-        return DB::connection(self::CONNECTION);
+        return DB::connection(DataLinks::tracking());
     }
 
     private function day(mixed $value): ?string

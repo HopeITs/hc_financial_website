@@ -170,6 +170,6 @@ return [
         'unlinked' => 'Link removed: HC Tracking decides again.',
         'chosen' => ':name is now on :project.',
         'review' => 'Moved in HR: check the project',
-        'source' => ['link' => 'from the HR place', 'tracking' => 'from HC Tracking'],
+        'source' => ['link' => 'from the HR place', 'tracking' => 'from HC Tracking', 'hub' => 'from HC Hub'],
     ],
 ];

@@ -170,6 +170,6 @@ return [
         'unlinked' => 'أُزيل الربط: يعود القرار لـ HC Tracking.',
         'chosen' => ':name صار على :project.',
         'review' => 'انتقل في HR: راجع المشروع',
-        'source' => ['link' => 'من مكان HR', 'tracking' => 'من HC Tracking'],
+        'source' => ['link' => 'من مكان HR', 'tracking' => 'من HC Tracking', 'hub' => 'من HC Hub'],
     ],
 ];

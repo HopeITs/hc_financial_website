@@ -111,7 +111,7 @@
                                 <th>{{ __('payroll.links.city') }}</th>
                                 <th>{{ __('payroll.links.center') }}</th>
                                 <th class="fin-num">{{ __('payroll.links.people') }}</th>
-                                <th>{{ __('payroll.links.from_tracking') }}</th>
+                                <th>{{ \App\Support\DataLinks::usesHub() ? __('payroll.links.source.hub') : __('payroll.links.from_tracking') }}</th>
                                 <th>{{ __('payroll.links.project') }}</th>
                             </tr>
                         </thead>
@@ -269,7 +269,7 @@
                                             <flux:badge size="sm" color="amber" data-test="no-project-{{ $member->id }}">{{ __('payroll.hr.choose_project') }}</flux:badge>
                                         @else
                                             {{ $member->project_code }}
-                                            @if (in_array($member->project_source, ['link', 'tracking'], true))
+                                            @if (in_array($member->project_source, \App\Models\StaffMember::FOLLOWS_HR, true))
                                                 <span class="block text-xs text-secondary-medium dark:text-ink-muted" data-test="project-source-{{ $member->id }}">{{ __('payroll.links.source.'.$member->project_source) }}</span>
                                             @endif
                                         @endif

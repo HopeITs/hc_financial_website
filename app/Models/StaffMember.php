@@ -40,7 +40,13 @@ class StaffMember extends Model
 
     public const SOURCE_TRACKING = 'tracking';
 
+    /** Found in HC Hub (2026-12-03): the employee's projects there, or its agreements' places. */
+    public const SOURCE_HUB = 'hub';
+
     public const SOURCE_MANUAL = 'manual';
+
+    /** The ways a project was found by itself, so it follows HR (or the Hub) as they change. */
+    public const FOLLOWS_HR = [self::SOURCE_LINK, self::SOURCE_TRACKING, self::SOURCE_HUB];
 
     protected function casts(): array
     {
@@ -70,6 +76,6 @@ class StaffMember extends Model
     /** The project follows HR's place by itself: none yet, or found by a link or by HC Tracking. */
     public function projectFollowsHr(): bool
     {
-        return $this->project_code === '' || in_array($this->project_source, [self::SOURCE_LINK, self::SOURCE_TRACKING], true);
+        return $this->project_code === '' || in_array($this->project_source, self::FOLLOWS_HR, true);
     }
 }

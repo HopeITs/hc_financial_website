@@ -3,6 +3,7 @@
 namespace App\Services\Payroll;
 
 use App\Models\StaffMember;
+use App\Support\DataLinks;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Connection;
@@ -25,10 +26,14 @@ use Throwable;
  * without that key (services.hr.salary_key) they stay as entered here, and so does a salary paid by the hour or the
  * session. An employee who leaves HR, or whose contract ends, stays on the register as inactive: their past payrolls
  * point at them.
+ *
+ * Once HC Hub is set up (finance request of 2026-12-03), the same tables are read from the Hub, which kept HR's ids, so
+ * the register's links hold; an employee the Hub archives stops here too (App\Support\DataLinks).
  */
 class HrStaff
 {
-    public const CONNECTION = 'hr';
+    /** The old HR database's connection; App\Support\DataLinks::hr() says which one is read. */
+    public const CONNECTION = DataLinks::HR;
 
     /** HR's currencies (App\Enums\Currency there). */
     private const CURRENCIES = [1 => 'SYP', 2 => 'USD', 3 => 'EUR'];
@@ -63,8 +68,8 @@ class HrStaff
             return $this->reachable;
         }
 
-        if ((string) config('database.connections.'.self::CONNECTION.'.database') === '') {
-            $this->problem = 'HR_DB_DATABASE is empty in the configuration this site runs with. Check the .env, then run "php artisan config:clear" (and "php artisan config:cache" again if the server caches its configuration).';
+        if ((string) config('database.connections.'.DataLinks::hr().'.database') === '') {
+            $this->problem = DataLinks::hrSetting().' is empty in the configuration this site runs with. Check the .env, then run "php artisan config:clear" (and "php artisan config:cache" again if the server caches its configuration).';
 
             return $this->reachable = false;
         }
@@ -80,8 +85,10 @@ class HrStaff
                 $this->db()->table($table)->limit(1)->get($columns);
             } catch (Throwable $e) {
                 report($e);
-                $table = config('database.connections.'.self::CONNECTION.'.prefix').$table;
-                $this->problem = "HR's table \"{$table}\" cannot be read (HR_DB_PREFIX sets the tables' prefix; ".config('database.connections.'.self::CONNECTION.'.username').'@'.config('database.connections.'.self::CONNECTION.'.host').'/'.config('database.connections.'.self::CONNECTION.'.database').'): '.$e->getMessage();
+                $connection = 'database.connections.'.DataLinks::hr();
+                $table = config($connection.'.prefix').$table;
+                $where = DataLinks::usesHub() ? 'in HC Hub' : '(HR_DB_PREFIX sets the tables\' prefix;';
+                $this->problem = "HR's table \"{$table}\" cannot be read {$where} ".config($connection.'.username').'@'.config($connection.'.host').'/'.config($connection.'.database').(DataLinks::usesHub() ? ': ' : '): ').$e->getMessage();
 
                 return $this->reachable = false;
             }
@@ -202,8 +209,10 @@ class HrStaff
             ])
             ->groupBy('employee_id');
 
+        // HC Hub archives an employee who leaves instead of deleting them: archived is not working.
+        $archives = DataLinks::usesHub() && $this->db()->getSchemaBuilder()->hasColumn('employees', 'archived_at');
         $employees = $this->db()->table('employees')->whereIn('id', $contracts->keys()->all())
-            ->get(['id', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar', 'is_active', 'record_status']);
+            ->get(['id', 'first_name_en', 'last_name_en', 'first_name_ar', 'last_name_ar', 'is_active', 'record_status', ...($archives ? ['archived_at'] : [])]);
 
         $arabic = app()->getLocale() === 'ar';
         $rows = [];
@@ -226,7 +235,7 @@ class HrStaff
                 'pay_basis' => self::PAY_BASIS[(int) $contract->salary_per] ?? null,
                 'starts_on' => $contract->start_date ? substr((string) $contract->start_date, 0, 10) : null,
                 'ends_on' => $contract->end_date ? substr((string) $contract->end_date, 0, 10) : null,
-                'active' => (bool) $employee->is_active && ($employee->record_status ?? 'complete') !== 'draft' && $running !== null,
+                'active' => (bool) $employee->is_active && ($employee->record_status ?? 'complete') !== 'draft' && $running !== null && ($employee->archived_at ?? null) === null,
                 'program_id' => $contract->program_id !== null ? (int) $contract->program_id : null,
                 'city_id' => $contract->city_id !== null ? (int) $contract->city_id : null,
                 'center_id' => $contract->center_id !== null ? (int) $contract->center_id : null,
@@ -241,7 +250,7 @@ class HrStaff
      * itself when one project is found and the project was not chosen by hand; otherwise offered. A project chosen by
      * hand stays, and is marked for a look when HR moves the employee to a place that has other projects.
      *
-     * @param  array{program_id: int|null, city_id: int|null, center_id: int|null}  $employee
+     * @param  array{hr_employee_id: int, program_id: int|null, city_id: int|null, center_id: int|null}  $employee
      * @return array<string, mixed>
      */
     private function project(?StaffMember $member, array $employee): array
@@ -252,7 +261,7 @@ class HrStaff
 
         $place = ['hr_program_id' => $employee['program_id'], 'hr_city_id' => $employee['city_id'], 'hr_center_id' => $employee['center_id']];
         $this->projects ??= app(HrProjects::class);
-        $found = $this->projects->resolve($employee['program_id'], $employee['city_id'], $employee['center_id']);
+        $found = $this->projects->resolve($employee['program_id'], $employee['city_id'], $employee['center_id'], $employee['hr_employee_id']);
         $moved = $member !== null && [$member->hr_program_id, $member->hr_city_id, $member->hr_center_id] !== array_values($place);
         $values = $place + ['project_options' => count($found['codes']) > 1 ? $found['codes'] : null];
 
@@ -373,6 +382,6 @@ class HrStaff
 
     private function db(): Connection
     {
-        return DB::connection(self::CONNECTION);
+        return DB::connection(DataLinks::hr());
     }
 }
