@@ -44,5 +44,12 @@ return [
         'duplicate' => 'Duplicate',
         'pin' => 'Pin tab',
         'unpin' => 'Unpin tab',
+        'new_tab' => 'New tab',
+        'reopen' => 'Reopen closed tab',
+        'split' => 'Split screen',
+        'split_open' => 'Open beside this page',
+        'split_close' => 'Close the split screen',
+        'split_swap' => 'Swap the two sides',
+        'split_resize' => 'Drag to resize; double-click to reset',
     ],
 ];

@@ -30,5 +30,15 @@
     } catch (e) {}
 </script>
 
+{{-- A page shown in the split screen's pane (components/navigation/page-tabs) is bare: no top bar, menu, tabs or footer. --}}
+<script>
+    try { if (window.self !== window.top) document.documentElement.dataset.embedded = ''; } catch (e) { document.documentElement.dataset.embedded = ''; }
+</script>
+<style>
+    html[data-embedded] [data-top-bar-actions], html[data-embedded] [data-navigation-sidebar], html[data-embedded] [data-page-tabs],
+    html[data-embedded] [data-shell-footer], html[data-embedded] [x-persist="assistant"] { display: none !important; }
+    html[data-embedded] [data-shell-main] { padding-top: 0.5rem !important; }
+</style>
+
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 @fluxAppearance

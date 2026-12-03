@@ -10,20 +10,20 @@
         <x-navigation.topbar />
         <x-navigation.sidebar />
 
-        <flux:main class="bg-ground text-secondary-dark dark:bg-surface-0 dark:text-ink">
+        <flux:main class="bg-ground text-secondary-dark dark:bg-surface-0 dark:text-ink" data-shell-main>
             @auth
                 @persist('page-tabs')
                     <x-navigation.page-tabs />
                 @endpersist
             @endauth
-            {{-- The page's menu group, for its tab's icon (resources/js/page-tabs.js). --}}
+            {{-- The page's menu group, for its tab's icon (components/navigation/page-tabs). --}}
             <span hidden data-page-tab data-group="{{ request()->routeIs('home') ? 'home' : (\App\Support\Navigation::groupOf(is_string(request()->route('screen')) ? request()->route('screen') : null) ?? 'other') }}"></span>
             <div class="mx-auto flex min-h-full w-full max-w-[90rem] min-[150rem]:max-w-[110rem] flex-1 flex-col pt-4">
                 {{ $slot }}
             </div>
         </flux:main>
 
-        <flux:footer class="border-t border-secondary-soft bg-white py-4 text-center dark:border-line dark:bg-surface-1">
+        <flux:footer class="border-t border-secondary-soft bg-white py-4 text-center dark:border-line dark:bg-surface-1" data-shell-footer>
             <p class="text-xs text-secondary-medium dark:text-ink-muted">
                 {{ __('common.copyright_notice', ['year' => now()->year]) }}
             </p>
