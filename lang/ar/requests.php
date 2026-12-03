@@ -66,6 +66,7 @@ return [
     'no_quotes' => 'لا عروض مرفقة.',
     'add_quote' => 'إضافة عروض',
     'remove' => 'حذف',
+    'remove_quote_confirm' => 'حذف عرض السعر هذا؟ لا يمكن التراجع.',
     'approvals' => 'الموافقات',
     'no_approvals' => 'لا قرار بعد.',
     'approval_line' => 'الخطوة :step · :role · :name · :decision · :when',

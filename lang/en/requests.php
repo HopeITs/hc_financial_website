@@ -66,6 +66,7 @@ return [
     'no_quotes' => 'No quotes attached.',
     'add_quote' => 'Add quotes',
     'remove' => 'Remove',
+    'remove_quote_confirm' => 'Delete this quote? This cannot be undone.',
     'approvals' => 'Approvals',
     'no_approvals' => 'No decision yet.',
     'approval_line' => 'Step :step · :role · :name · :decision · :when',

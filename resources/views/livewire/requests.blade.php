@@ -294,7 +294,7 @@
                             <a href="{{ route('entries.requests.quote', $quote) }}" class="text-primary hover:underline dark:text-brand-text" dir="ltr">{{ $quote->original_name }}</a>
                             <span class="text-secondary-medium dark:text-ink-muted" dir="ltr">{{ number_format($quote->size / 1024, 1) }} KB</span>
                             @if ($canEdit)
-                                <button type="button" wire:click="removeQuote({{ $quote->id }})" class="text-status-critical hover:underline">{{ __('requests.remove') }}</button>
+                                <button type="button" wire:click="removeQuote({{ $quote->id }})" wire:confirm="{{ __('requests.remove_quote_confirm') }}" class="text-status-critical hover:underline">{{ __('requests.remove') }}</button>
                             @endif
                         </p>
                     @empty
