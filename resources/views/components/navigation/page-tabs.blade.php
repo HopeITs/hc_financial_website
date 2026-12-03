@@ -13,7 +13,7 @@
     - Split screen: a second page beside the first, in its own pane with its own tabs, resized by its edge. A tab moves
       between the two sides by dragging it onto the other side's tabs or onto the side itself, or from its menu
       (finance request of 2026-12-03); closing the split screen brings its tabs back.
-    - The side last clicked is "in focus" (a red line marks it): the side menu opens its pages there. The split screen's
+    - The side last clicked is "in focus" (the other one looks quieter): the side menu opens its pages there. The split screen's
       pages stay loaded while you work, so moving between its tabs does not load them again.
     - Dragging follows the pointer: the other tabs slide aside, and a red line shows where it lands on the other side.
     - Alt+Shift+→ / ← moves to the next / previous tab, Alt+Shift+W closes it, Alt+Shift+N opens a new one,
@@ -58,9 +58,6 @@
     .dark .ct-tool { color: var(--color-ink-muted); }
     .dark .ct-tool:hover { background: rgb(255 255 255 / 0.08); color: var(--color-ink); }
     .ct-tool[data-on] { background: var(--color-ground); color: var(--color-primary); }
-    .ct-progress { position: absolute; inset-inline: 0; bottom: -2px; z-index: 3; height: 2px; overflow: hidden; pointer-events: none; }
-    .ct-progress::before { content: ''; position: absolute; inset-block: 0; width: 35%; background: var(--color-primary); animation: ct-load 0.9s ease-in-out infinite; }
-    @keyframes ct-load { from { inset-inline-start: -35%; } to { inset-inline-start: 100%; } }
     .ct-menu { position: fixed; z-index: 70; width: 15rem; overflow: hidden; border: 1px solid var(--color-secondary-soft); border-radius: 0.75rem; background: var(--color-white); padding: 0.3rem; font-size: 0.85rem; box-shadow: 0 10px 30px rgb(16 24 40 / 0.16); }
     .dark .ct-menu { border-color: var(--color-line); background: var(--color-surface-2); }
     .ct-menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 0.75rem; border: 0; border-radius: 0.5rem; background: transparent; padding: 0.4rem 0.6rem; color: var(--color-secondary-dark); text-align: start; cursor: pointer; }
@@ -97,11 +94,13 @@
     .ct-drop-split { top: var(--ct-drop-split-top, 7rem); inset-inline-end: 0; width: var(--ct-drop-w, 50vw); }
     html[data-ct-dragging] .ct-split iframe { pointer-events: none; }
     html[data-ct-dragging], html[data-ct-dragging] * { cursor: grabbing !important; user-select: none; }
-    .ct-ghost { position: fixed; left: 0; top: 0; z-index: 80; pointer-events: none; background: var(--color-ground); color: var(--color-secondary-dark); font-weight: 600; border-radius: 0.7rem; box-shadow: 0 10px 28px rgb(16 24 40 / 0.25); opacity: 0.96; will-change: transform; }
+    .ct-ghost { position: fixed; left: 0; top: 0; transition: none !important; z-index: 80; pointer-events: none; background: var(--color-ground); color: var(--color-secondary-dark); font-weight: 600; border-radius: 0.7rem; box-shadow: 0 10px 28px rgb(16 24 40 / 0.25); opacity: 0.96; will-change: transform; }
     .dark .ct-ghost { background: var(--color-surface-2); color: var(--color-ink); }
     .ct-marker { position: fixed; z-index: 81; width: 3px; border-radius: 3px; background: var(--color-primary); pointer-events: none; box-shadow: 0 0 0 3px rgb(190 31 36 / 0.18); }
-    /* The side in focus, where the side menu opens its pages, when the screen is split. */
-    .ct-bar[data-focused]::before, .ct-split-head[data-focused]::before { content: ''; position: absolute; inset-inline: 0; top: 0; height: 2px; background: var(--color-primary); }
+    /* With the screen split, the side out of focus is quieter, like a browser window in the background. */
+    [data-unfocused] .ct-tab[data-active] { font-weight: 500; color: var(--color-secondary-medium); }
+    [data-unfocused] .ct-icon { opacity: 0.55; }
+    html[data-ct-dragging] .ct-tab { transition: background-color 0.15s, color 0.15s, opacity 0.15s; }
     .ct-split-head { position: relative; }
 </style>
 
@@ -161,11 +160,14 @@
                     this.layoutSplit();
 
                     document.addEventListener('livewire:navigate', () => { this.loading = true; });
+                    // The new page's <html> replaces the split screen's settings; they come back at once, before it is shown.
+                    document.addEventListener('livewire:navigating', (event) => event.detail?.onSwap?.(() => this.layoutSplit()));
                     document.addEventListener('livewire:navigated', () => { this.loading = false; this.sync(); this.layoutSplit(); });
                     document.addEventListener('auxclick', (event) => this.middleClick(event));
                     document.addEventListener('mousedown', (event) => { if (event.button === 1 && this.linkOf(event)) { event.preventDefault(); } });
                     document.addEventListener('pointerdown', (event) => this.focusFrom(event.target), true);
-                    window.addEventListener('click', (event) => this.menuToPane(event), true);
+                    ['mousedown', 'mouseup', 'click'].forEach((type) => window.addEventListener(type, (event) => this.menuToPane(event), true));
+                    document.addEventListener('pointerover', (event) => this.menuHover(event), true);
                     document.addEventListener('keydown', (event) => this.keys(event));
                     window.addEventListener('message', (event) => this.fromPane(event));
                     window.addEventListener('resize', () => this.layoutSplit());
@@ -206,7 +208,7 @@
                         Object.assign(active, page);
                     }
                     this.save();
-                    this.$nextTick(() => this.$el.querySelector('.ct-bar [data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+                    window.Alpine.nextTick(() => document.querySelector('[data-page-tabs] .ct-bar [data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
                 },
 
                 make(page, side) {
@@ -263,14 +265,40 @@
                     if (this.focus !== side) { this.focus = side; this.save(); }
                 },
 
-                /** With the split side in focus, a page chosen in the side menu opens there, in place. */
+                /**
+                 * With the split side in focus, a page chosen in the side menu opens there, in place. The menu's links open
+                 * their page on mouse down and up (Livewire), so all three are taken here, before the link has them.
+                 */
                 menuToPane(event) {
                     if (this.focusSide() !== 'split' || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) { return; }
                     const found = this.linkOf(event);
                     if (! found || ! found.link.closest('[data-navigation-sidebar]')) { return; }
-                    event.preventDefault();
                     event.stopImmediatePropagation();
+                    if (event.type !== 'click') { return; }
+                    event.preventDefault();
                     this.navigatePane(found.url.pathname + found.url.search);
+                },
+
+                /** Pointing at a side menu link loads its page ahead in the pane, when that is where it will open. */
+                menuHover(event) {
+                    if (this.focusSide() !== 'split') { return; }
+                    const link = event.target.closest?.('[data-navigation-sidebar] a[href]');
+                    if (! link) { return; }
+                    const url = new URL(link.href, window.location.href);
+                    if (url.origin !== window.location.origin) { return; }
+                    try { this.prefetch(url.pathname + url.search, this.frameEl(this.split)?.contentDocument); } catch {}
+                },
+
+                /** Loads a page ahead through Livewire's own prefetching, in this page or in a pane's page. */
+                prefetch(url, page = document) {
+                    const link = page?.querySelector('[data-ct-prefetch]');
+                    if (! link || ! url) { return; }
+                    link.setAttribute('href', url);
+                    link.dispatchEvent(new Event('mouseenter'));
+                },
+
+                hovered(tab) {
+                    if (tab.side !== 'split' && tab.id !== this.activeId && ! drag) { this.prefetch(tab.url); }
                 },
 
                 /** Opens a page in the pane's tab: in place, the way the main side does, without loading the whole page. */
@@ -345,7 +373,7 @@
                 },
 
                 frameOf(id) { return this.tabs.find((tab) => tab.id === id)?.frameUrl || 'about:blank'; },
-                frameEl(id) { return this.$root.querySelector(`.ct-split iframe[data-frame="${id}"]`); },
+                frameEl(id) { return document.querySelector(`.ct-split iframe[data-frame="${id}"]`); },
 
                 /** The tab that takes over when one leaves its side: the next one, else the one before. */
                 neighbour(tab) {
@@ -583,6 +611,8 @@
                 /* Dragging a tab, with the pointer: within its side the others slide aside; on the other side a line shows where it lands. */
                 pointerDown(event, tab) {
                     if (event.button !== 0 || event.target.closest('.ct-close') || tab.closing) { return; }
+                    // No text selection or native dragging while the tab is held; the click still comes.
+                    event.preventDefault();
                     const element = event.currentTarget;
                     const box = element.getBoundingClientRect();
                     drag = { id: tab.id, x0: event.clientX, y0: event.clientY, dx: event.clientX - box.left, dy: event.clientY - box.top, width: box.width, element, started: false, ghost: null, target: null, order: null, frame: 0 };
@@ -610,6 +640,7 @@
                     drag.order = this.tabs.slice();
                     this.dragging = tab.id;
                     document.documentElement.dataset.ctDragging = '';
+                    if (tab.side === 'split') { this.prefetch(tab.url); } else if (tab.id === this.activeId) { this.prefetch(this.neighbour(tab)?.url); }
                     const ghost = document.createElement('div');
                     ghost.className = 'ct-tab ct-ghost';
                     ghost.style.width = drag.width + 'px';
@@ -628,7 +659,7 @@
                     }
                     const x = event.clientX;
                     const y = event.clientY;
-                    drag.ghost.style.transform = `translate(${x - drag.dx}px, ${y - drag.dy}px)`;
+                    drag.ghost.style.transform = `translate3d(${x - drag.dx}px, ${y - drag.dy}px, 0)`;
                     cancelAnimationFrame(drag.frame);
                     drag.frame = requestAnimationFrame(() => this.trackDrag(x, y));
                 },
@@ -637,7 +668,7 @@
                 trackDrag(x, y) {
                     const tab = this.draggedTab();
                     if (! drag || ! tab) { return; }
-                    const strips = [['main', this.$root.querySelector('.ct-bar .ct-strip')], ['split', this.$root.querySelector('.ct-split .ct-strip')]];
+                    const strips = [['main', document.querySelector('[data-page-tabs] .ct-bar .ct-strip')], ['split', document.querySelector('.ct-split .ct-strip')]];
                     const hit = strips.find(([, strip]) => {
                         if (! strip) { return false; }
                         const box = strip.getBoundingClientRect();
@@ -683,7 +714,7 @@
                     this.marker = null;
                     this.zones = true;
                     const top = document.querySelector('[data-top-bar-actions]')?.getBoundingClientRect().bottom ?? 0;
-                    const pane = this.$root.querySelector('.ct-split')?.getBoundingClientRect();
+                    const pane = document.querySelector('.ct-split')?.getBoundingClientRect();
                     const inPane = pane ? x >= pane.left && x <= pane.right : (rtl() ? x < window.innerWidth / 2 : x > window.innerWidth / 2);
                     const side = y < top ? null : (inPane ? 'split' : 'main');
                     this.over = side && side !== this.sideOf(tab) ? side : null;
@@ -691,10 +722,10 @@
 
                 /** Reorders the tabs, sliding the others to their new places. */
                 slide(change) {
-                    const before = new Map([...this.$root.querySelectorAll('[data-tab-id]')].map((element) => [element.dataset.tabId, element.getBoundingClientRect().left]));
+                    const before = new Map([...document.querySelectorAll('[data-tab-id]')].map((element) => [element.dataset.tabId, element.getBoundingClientRect().left]));
                     change();
-                    this.$nextTick(() => {
-                        this.$root.querySelectorAll('[data-tab-id]').forEach((element) => {
+                    window.Alpine.nextTick(() => {
+                        document.querySelectorAll('[data-tab-id]').forEach((element) => {
                             const was = before.get(element.dataset.tabId);
                             const shift = was === undefined ? 0 : was - element.getBoundingClientRect().left;
                             if (shift && element.animate) { element.animate([{ transform: `translateX(${shift}px)` }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
@@ -784,8 +815,11 @@
         <template data-tab-icon="{{ $group }}"><flux:icon :name="$icon" variant="micro" class="size-4" /></template>
     @endforeach
 
+    {{-- Loads a page ahead, the way the side menu's links do, so opening it is quick. --}}
+    <a hidden data-ct-prefetch x-navigate.hover tabindex="-1" aria-hidden="true"></a>
+
     {{-- The main side's tabs. --}}
-    <div class="ct-bar" :data-focused="split && focusSide() === 'main' ? '' : null">
+    <div class="ct-bar" :data-unfocused="split && focusSide() !== 'main' ? '' : null">
         <div role="tablist" aria-label="{{ __('common.tabs.label') }}" class="ct-strip">
             <template x-for="tab in mainTabs()" :key="tab.id">
                 @include('components.navigation.page-tab', ['side' => 'main'])
@@ -797,7 +831,6 @@
         <button type="button" class="ct-tool ct-split-tool" x-on:click="toggleSplit()" :data-on="split ? '' : null" :title="split ? @js(__('common.tabs.split_close')) : @js(__('common.tabs.split')) + ' (Alt+Shift+S)'" aria-label="{{ __('common.tabs.split') }}" data-test="page-tab-split">
             <flux:icon name="view-columns" variant="micro" class="size-4" />
         </button>
-        <div class="ct-progress" x-show="loading" x-cloak></div>
     </div>
 
     {{-- The right-click menu of a tab. --}}
@@ -820,10 +853,15 @@
     </div>
 
     {{-- The split screen: its own tabs above its page. --}}
+    {{--
+        The pane lives outside the page's body, moved there once: moving to another page replaces the body, and a pane
+        moved with it (as Livewire does with kept and teleported parts) would load its pages again. Out there it stays.
+    --}}
+    <div data-ct-pane x-init="$el._x_dataStack = window.Alpine.closestDataStack($el.parentNode); window.Alpine.mutateDom(() => document.documentElement.appendChild($el))">
     <template x-if="split && splitTab()">
         <aside class="ct-split" aria-label="{{ __('common.tabs.split') }}" data-test="page-split">
             <div class="ct-split-grip" x-on:pointerdown="resizeSplit($event)" x-on:dblclick="splitWidth = 0; layoutSplit(); save()" title="{{ __('common.tabs.split_resize') }}"></div>
-            <div class="ct-split-head" :data-focused="focusSide() === 'split' ? '' : null">
+            <div class="ct-split-head" :data-unfocused="focusSide() !== 'split' ? '' : null">
                 <div role="tablist" aria-label="{{ __('common.tabs.split') }}" class="ct-strip" data-test="split-tabs">
                     <template x-for="tab in splitTabs()" :key="tab.id">
                         @include('components.navigation.page-tab', ['side' => 'split'])
@@ -839,6 +877,7 @@
             </template>
         </aside>
     </template>
+    </div>
 
     {{-- While a tab is dragged: the two sides to drop it on. --}}
     <template x-if="zones && dragging">

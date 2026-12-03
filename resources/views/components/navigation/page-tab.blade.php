@@ -17,6 +17,7 @@
     x-on:mousedown="$event.button === 1 && $event.preventDefault()"
     x-on:contextmenu.prevent="openMenu($event, tab)"
     x-on:pointerdown="pointerDown($event, tab)"
+    x-on:mouseenter="hovered(tab)"
     data-test="{{ $side === 'split' ? 'split-tab' : 'page-tab' }}"
 >
     <span class="ct-icon" aria-hidden="true">
