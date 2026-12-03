@@ -55,5 +55,6 @@ return [
         'move_main' => 'Move to the main screen',
         'drop_main' => 'Drop here to open it in the main screen',
         'drop_split' => 'Drop here to open it in the split screen',
+        'menu_here' => 'The menu opens here',
     ],
 ];

@@ -69,6 +69,16 @@ it('loads tabs ahead, keeps the split screen out of the page swap, and shows no 
         ->and($html)->not->toContain('ct-progress');
 });
 
+it('sends every page the side menu opens to the second screen when it is in focus, and keeps the pane bare', function () {
+    // Finance feedback of 2026-12-03: the menu still opened pages in the first screen.
+    $html = $this->actingAs(tabsUser())->get('/chart')->getContent();
+
+    expect($html)->toContain("document.addEventListener('alpine:navigate'")
+        ->and($html)->toContain('data-test="split-menu-here"')
+        ->and($html)->toContain(__('common.tabs.menu_here'))
+        ->and($html)->toContain("event.detail?.onSwap?.(mark)");
+});
+
 it('names each menu screen by its address and group, for a tab opened in the background', function () {
     $screens = Navigation::tabScreens();
 
