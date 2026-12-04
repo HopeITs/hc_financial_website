@@ -32,8 +32,9 @@ return [
     // is unset). With the same key here, the staff register takes each salary from HR; without it, salaries stay
     // as entered here and everything else still comes from HR (finance request of 2026-12-02).
     'hr' => [
-        'salary_key' => env('HR_SALARY_ENCRYPTION_KEY'),
-        'salary_cipher' => env('HR_SALARY_ENCRYPTION_CIPHER', 'AES-256-CBC'),
+        // HR's (and HC Hub's) salary key; the Hub's own name for it is taken too (2026-12-04).
+        'salary_key' => env('HR_SALARY_ENCRYPTION_KEY', env('SALARY_ENCRYPTION_KEY')),
+        'salary_cipher' => env('HR_SALARY_ENCRYPTION_CIPHER', env('SALARY_ENCRYPTION_CIPHER', 'AES-256-CBC')),
     ],
 
     'slack' => [

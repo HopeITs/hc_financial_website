@@ -54,7 +54,7 @@ class CheckDataLinks extends Command
         });
         if (in_array($salaries['status'], ['no_key', 'invalid_key', 'wrong_key'], true)) {
             $ok = false;
-            $this->components->warn('Set HR_SALARY_ENCRYPTION_KEY in this site\'s .env to the exact value of SALARY_ENCRYPTION_KEY in '.($hub ? 'the Hub\'s' : 'HR\'s').' .env, with its "base64:" at the start. If that line is missing or empty there, the salaries were encrypted with its APP_KEY: use that value. Then "php artisan config:clear" and "php artisan hr:sync-staff".');
+            $this->components->warn('Set HR_SALARY_ENCRYPTION_KEY (or SALARY_ENCRYPTION_KEY) in this site\'s .env to the exact value of SALARY_ENCRYPTION_KEY in '.($hub ? 'the Hub\'s' : 'HR\'s').' .env, with its "base64:" at the start. If that line is missing or empty there, the salaries were encrypted with its APP_KEY: use that value. Then "php artisan config:clear" and "php artisan hr:sync-staff".');
         }
 
         // 4. Agreements: the projects of employees are found through the agreements linked here.
@@ -74,6 +74,9 @@ class CheckDataLinks extends Command
                     ->where(fn ($query) => $query->whereNull('ends_on')->orWhere('ends_on', '>=', $today));
                 $this->components->twoColumnDetail('Hub: current project memberships', (string) (clone $members)->count());
                 $this->components->twoColumnDetail('Hub: employees on a project', (string) (clone $members)->distinct()->count('employee_id'));
+                if ((clone $members)->count() === 0) {
+                    $this->components->warn('The Hub says of nobody which project they work on (its project_members is empty): projects are found from the employees\' places and the agreements linked here only.');
+                }
             } catch (Throwable $e) {
                 $ok = false;
                 $this->components->error('The Hub\'s project_members cannot be read: '.$e->getMessage());
