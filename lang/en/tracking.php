@@ -46,4 +46,12 @@ return [
     'amount_received' => 'Received',
     'status' => 'State',
     'no_transfers' => 'No transfer in Tracking yet.',
+    'link_existing' => 'Or link to an agreement entered here',
+    'link' => 'Link',
+    'linked_done' => 'Agreement :number is now linked: its projects are used for the employees who work on it.',
+    'unlink' => 'Undo link',
+    'unlink_confirm' => 'Undo this agreement\'s link? The agreement here stays as it is.',
+    'unlinked' => 'The link of agreement :number was undone.',
+    'choose_contract' => 'Choose the agreement here to link.',
+    'contract_linked' => 'Agreement :number is already linked to another one.',
 ];

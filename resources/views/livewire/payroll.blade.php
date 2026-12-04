@@ -69,7 +69,7 @@
             <span class="flex flex-wrap items-center gap-2 text-secondary-dark dark:text-ink">
                 <flux:icon name="arrow-path-rounded-square" variant="mini" class="size-5 text-primary dark:text-brand-text" />
                 @if ($hr['linked'])
-                    <span>{{ __('payroll.hr.linked') }}</span>
+                    <span data-test="hr-source">{{ __('payroll.hr.linked', ['source' => $hr['source']]) }}</span>
                     @if ($hr['last'])
                         <span class="text-secondary-medium dark:text-ink-muted">· {{ __('payroll.hr.last', ['when' => $hr['last']]) }}</span>
                     @endif
@@ -84,6 +84,13 @@
                 <div class="w-full rounded-lg border border-status-warn bg-status-warn-soft px-3 py-2 text-xs text-status-warn" data-test="hr-problem">
                     <p class="font-bold">{{ __('payroll.hr.problem_title') }}</p>
                     <p dir="ltr" class="mt-1 break-words text-start font-mono">{{ $hr['problem'] }}</p>
+                </div>
+            @endif
+            {{-- Without an agreement linked to Tracking or the Hub, no employee's project can be found by itself (2026-12-04). --}}
+            @if ($hr['linked'] && $hr['agreementsLinked'] === 0)
+                <div class="w-full rounded-lg border border-status-warn bg-status-warn-soft px-3 py-2 text-xs text-status-warn" data-test="hr-no-agreements">
+                    {{ __('payroll.hr.no_agreements', ['source' => $hr['source'] === 'HC Hub' ? 'HC Hub' : 'HC Tracking']) }}
+                    <a href="{{ route('funding.agreements') }}" wire:navigate class="font-semibold underline">{{ __('payroll.hr.no_agreements_action') }}</a>
                 </div>
             @endif
             @if ($hr['linked'] && $canEdit)

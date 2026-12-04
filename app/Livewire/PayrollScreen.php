@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Enums\ScreenAction;
+use App\Models\Contract;
 use App\Models\GlProject;
 use App\Models\Payroll;
 use App\Models\PayrollLine;
@@ -15,10 +16,12 @@ use App\Services\Payroll\PayrollException;
 use App\Services\Payroll\HrProjects;
 use App\Services\Payroll\HrStaff;
 use App\Services\Payroll\Payrolls;
+use App\Support\DataLinks;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
@@ -407,6 +410,9 @@ class PayrollScreen extends Component
                 // Why the link does not work, for those who manage the register to pass on to IT (2026-12-02).
                 'problem' => $user->canOnScreen('payroll', ScreenAction::Edit) ? $hr->problem() : null,
                 'last' => $hr->lastSync()?->timezone(config('app.timezone'))->format('d/m/Y H:i'),
+                // Where the employees come from, and whether projects can be found at all (2026-12-04).
+                'source' => DataLinks::usesHub() ? 'HC Hub' : 'HC HR',
+                'agreementsLinked' => Schema::hasColumn('gl_contracts', 'tracking_agreement_id') ? Contract::query()->whereNotNull('tracking_agreement_id')->count() : 0,
             ] : null,
             'editingFromHr' => $this->staffEditing !== '' && $this->staffEditing !== 'new' && (StaffMember::query()->find((int) $this->staffEditing)?->fromHr() ?? false),
             // The links of HR's places to projects (2026-12-02), with the names of HR's programs, cities and centers.

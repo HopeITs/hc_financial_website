@@ -229,3 +229,30 @@ it('keeps a place linked by hand before the Hub\'s memberships', function () {
 
     expect(StaffMember::query()->where('hr_employee_id', 5)->value('project_code'))->toBe('SZ');
 });
+
+it('tells IT how the links stand and what to fix', function () {
+    hubEmployee(5, 'Joseph Haddad', 'يوسف حداد', ($this->encrypt)('1000'));
+
+    $this->artisan('links:check')
+        ->expectsOutputToContain('HC Hub')
+        ->expectsOutputToContain('read (1 of 1 tried)')
+        ->assertSuccessful();
+
+    // A key that is not the one the salaries were encrypted with, and no agreement linked here.
+    config(['services.hr.salary_key' => 'base64:'.base64_encode(Encrypter::generateKey('AES-256-CBC'))]);
+    Contract::query()->update(['tracking_agreement_id' => null]);
+
+    $this->artisan('links:check')
+        ->expectsOutputToContain('the key opens none of 1 salaries')
+        ->expectsOutputToContain('No agreement here is linked')
+        ->assertFailed();
+});
+
+it('says on the staff register which program the employees come from, and when no agreement is linked', function () {
+    Contract::query()->update(['tracking_agreement_id' => null]);
+    $manager = \App\Models\User::query()->findOrFail(createFinanceUser('Fadi', 'secret pass', \App\Enums\RoleId::FinancialManager->name, \App\Enums\RoleId::FinancialManager->value));
+
+    \Livewire\Livewire::actingAs($manager)->withQueryParams(['tab' => 'staff'])->test(\App\Livewire\PayrollScreen::class)
+        ->assertSee(__('payroll.hr.linked', ['source' => 'HC Hub']))
+        ->assertSeeHtml('data-test="hr-no-agreements"');
+});
