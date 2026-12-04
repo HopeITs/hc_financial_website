@@ -155,3 +155,33 @@ it('says Tracking cannot be reached when the link is not set up', function () {
         ->call('toggle')
         ->assertSeeHtml('data-test="tracking-unavailable"');
 });
+
+it('links an agreement already entered here to its counterpart in Tracking, and undoes the link', function () {
+    // Finance report of 2026-12-04: agreements entered by hand were linked to nothing.
+    $contract = Contract::query()->create([
+        'number' => 'CON-2027-001', 'donor_id' => (int) Donor::query()->value('id'), 'title' => 'Education 2027', 'starts_on' => '2027-01-01', 'ends_on' => '2027-12-31',
+        'currency' => 'EUR', 'amount' => '10000', 'fixed_rate' => '1.10', 'restriction' => 'restricted', 'status' => 'draft', 'created_by' => $this->ann->id,
+    ]);
+
+    Livewire::actingAs($this->ann)->test(TrackingImport::class)
+        ->call('toggle')
+        ->assertSeeHtml('data-test="tracking-attach-to-7"')
+        ->call('link', 7)
+        ->assertSee(__('tracking.choose_contract'))
+        ->set('linkFor.7', (string) $contract->id)
+        ->call('link', 7)
+        ->assertSee(__('tracking.linked_done', ['number' => 'CON-2027-001']));
+
+    // Linked, without anything of it changed; not imported a second time.
+    expect($contract->refresh()->tracking_agreement_id)->toBe(7)
+        ->and((string) $contract->amount)->toBe('10000.00')
+        ->and(Contract::query()->count())->toBe(1);
+
+    Livewire::actingAs($this->ann)->test(TrackingImport::class)
+        ->call('toggle')
+        ->assertSeeHtml('data-test="tracking-unlink-7"')
+        ->call('unlink', $contract->id)
+        ->assertSee(__('tracking.unlinked', ['number' => 'CON-2027-001']));
+
+    expect($contract->refresh()->tracking_agreement_id)->toBeNull();
+});

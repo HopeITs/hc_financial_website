@@ -231,6 +231,44 @@ class TrackingAgreements
     }
 
     /**
+     * Links an agreement already entered here to its counterpart in Tracking (or the Hub), without changing anything of
+     * it (finance report of 2026-12-04: agreements entered by hand were linked to nothing, so no employee's project could
+     * be found through them). Its own amounts, dates and instalments stay as entered here.
+     *
+     * @throws ContractException
+     */
+    public function linkExisting(int $trackingId, int $contractId): Contract
+    {
+        if ($this->agreement($trackingId) === null) {
+            throw new ContractException([__('tracking.not_found')]);
+        }
+
+        $existing = Contract::query()->where('tracking_agreement_id', $trackingId)->first();
+        if ($existing !== null) {
+            throw new ContractException([__('tracking.already_linked', ['number' => $existing->number])]);
+        }
+
+        $contract = Contract::query()->find($contractId);
+        if ($contract === null) {
+            throw new ContractException([__('tracking.choose_contract')]);
+        }
+
+        if ($contract->tracking_agreement_id !== null) {
+            throw new ContractException([__('tracking.contract_linked', ['number' => $contract->number])]);
+        }
+
+        $contract->forceFill(['tracking_agreement_id' => $trackingId])->save();
+
+        return $contract;
+    }
+
+    /** Undoes a link with Tracking (or the Hub); the agreement here stays as it is. */
+    public function unlink(Contract $contract): void
+    {
+        $contract->forceFill(['tracking_agreement_id' => null])->save();
+    }
+
+    /**
      * Takes Tracking's title, reference, dates, amount and instalments again for an agreement not yet approved. The
      * currency stays: a changed currency in Tracking is reported, not copied.
      *

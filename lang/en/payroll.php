@@ -116,9 +116,11 @@ return [
     // The link with HC HR (finance request of 2026-12-02).
     'hr' => [
         'badge' => 'HR',
-        'linked' => 'Linked with HC HR: new employees and contract changes come in by themselves every 15 minutes.',
+        'linked' => 'Linked with :source: new employees and contract changes come in by themselves every 15 minutes.',
         'last' => 'last read :when',
         'off' => 'The link with HC HR is not set up yet: employees are entered here.',
+        'no_agreements' => 'No agreement here is linked to :source yet, so no employee\'s project can be found by itself. Open Agreements, then \"Agreements from Tracking\": import each one, or link it to the agreement already entered here.',
+        'no_agreements_action' => 'Go to Agreements',
         'no_salaries' => 'Salaries are not read from HR',
         'sync' => 'Update from HR now',
         'unavailable' => 'HC HR cannot be read right now. Try again later or ask IT.',

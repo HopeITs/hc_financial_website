@@ -109,6 +109,32 @@ class HrStaff
         return $this->salaryEncrypter() !== null;
     }
 
+    /**
+     * Whether HR's salaries can be read, tried on a sample of them (finance report of 2026-12-04): no key, a key that is
+     * not a valid key, a key that opens none of them (not the one they were encrypted with), or fine.
+     *
+     * @return array{status: 'no_key'|'invalid_key'|'wrong_key'|'ok'|'none', tried: int, read: int}
+     */
+    public function salaryCheck(int $sample = 20): array
+    {
+        $key = trim((string) config('services.hr.salary_key'));
+        if ($key === '') {
+            return ['status' => 'no_key', 'tried' => 0, 'read' => 0];
+        }
+
+        if ($this->salaryEncrypter() === null) {
+            return ['status' => 'invalid_key', 'tried' => 0, 'read' => 0];
+        }
+
+        $stored = $this->isAvailable()
+            ? $this->db()->table('contracts')->whereNotNull('salary')->where('salary', '!=', '')->orderByDesc('id')->limit($sample)->pluck('salary')
+                ->reject(fn ($salary): bool => is_numeric($salary))->values()
+            : collect();
+        $read = $stored->filter(fn ($salary): bool => $this->salary($salary) !== null)->count();
+
+        return ['status' => $stored->isEmpty() ? 'none' : ($read === 0 ? 'wrong_key' : 'ok'), 'tried' => $stored->count(), 'read' => $read];
+    }
+
     public function lastSync(): ?CarbonImmutable
     {
         $at = Cache::get(self::LAST_SYNC);

@@ -11,6 +11,9 @@
                 @if (! $available)
                     <p class="text-sm text-status-warn" data-test="tracking-unavailable">{{ __('tracking.unavailable') }}</p>
                 @else
+                    @if ($notice !== '' && $problems === [])
+                        <p class="rounded-lg border border-status-good bg-status-good-soft px-4 py-2 text-sm text-status-good" role="status" data-test="tracking-notice">{{ $notice }}</p>
+                    @endif
                     @if ($problems !== [])
                         <div class="rounded-lg border border-status-critical bg-status-critical-soft px-4 py-2 text-sm text-status-critical" role="alert" data-test="tracking-problems">
                             @foreach ($problems as $problem)
@@ -51,6 +54,9 @@
                                         @if ($agreement['contract_id'] !== null)
                                             <td colspan="4">
                                                 <a href="{{ route('funding.agreements.show', ['contract' => $agreement['contract_id']]) }}" wire:navigate class="text-sm font-medium underline" data-test="tracking-linked-{{ $agreement['id'] }}">{{ __('tracking.linked_to', ['number' => $agreement['contract_number']]) }}</a>
+                                                @if ($canEdit)
+                                                    <x-ui.button size="sm" tone="ghost" icon="link-slash" class="ms-2" wire:click="unlink({{ $agreement['contract_id'] }})" wire:confirm="{{ __('tracking.unlink_confirm') }}" data-test="tracking-unlink-{{ $agreement['id'] }}">{{ __('tracking.unlink') }}</x-ui.button>
+                                                @endif
                                             </td>
                                         @else
                                             <td class="min-w-48">
@@ -70,6 +76,17 @@
                                             <td><flux:checkbox wire:model="archiveFor.{{ $agreement['id'] }}" :label="__('tracking.archive_short')" /></td>
                                             <td>
                                                 <x-ui.button size="sm" tone="primary" wire:click="import({{ $agreement['id'] }})" wire:confirm="{{ __('tracking.import_confirm') }}" data-test="tracking-import-{{ $agreement['id'] }}">{{ __('tracking.import') }}</x-ui.button>
+                                                {{-- Already entered here: link it instead of importing it again (2026-12-04). --}}
+                                                @if ($canEdit && $unlinked->isNotEmpty())
+                                                    <div class="mt-2 flex min-w-56 items-end gap-2">
+                                                        <x-ui.form-select bare searchable wire:model="linkFor.{{ $agreement['id'] }}" :label="__('tracking.link_existing')" :placeholder="__('tracking.link_existing')" data-test="tracking-attach-to-{{ $agreement['id'] }}">
+                                                            @foreach ($unlinked as $contract)
+                                                                <option value="{{ $contract->id }}">{{ $contract->number }} · {{ $contract->title }}</option>
+                                                            @endforeach
+                                                        </x-ui.form-select>
+                                                        <x-ui.button size="sm" icon="link" wire:click="link({{ $agreement['id'] }})" data-test="tracking-attach-{{ $agreement['id'] }}">{{ __('tracking.link') }}</x-ui.button>
+                                                    </div>
+                                                @endif
                                             </td>
                                         @endif
                                     </tr>
