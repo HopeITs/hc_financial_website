@@ -35,3 +35,13 @@ it('keeps the duplicated screens out of the menu, still open by their address', 
 
     $this->actingAs($head)->get(route('reports'))->assertSeeHtml('data-test="menu-all-reports"');
 });
+
+it('lets the person search the reports and star their favourites, kept with the side menu', function () {
+    Livewire::actingAs(rhUser(RoleId::Accountant, 'Ann'))->test(ReportsHome::class)
+        ->assertSeeHtml('data-test="reports-search"')
+        ->assertSeeHtml('data-test="reports-favourites"')
+        ->assertSeeHtml('data-test="pin-tb"')
+        ->assertSeeHtml('data-test="favourite-tb"')
+        ->assertSeeHtml('hc.menu.favourites')
+        ->assertSee(__('navigation.descriptions.tb'), false);
+});

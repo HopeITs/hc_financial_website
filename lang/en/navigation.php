@@ -156,4 +156,17 @@ return [
             'other' => 'Other',
         ],
     ],
+    'new_voucher' => [
+        'button' => 'New voucher',
+        'question' => 'What do you want to record?',
+        'kinds' => [
+            'single' => 'Payment: money paid out',
+            'receipt' => 'Receipt: money received',
+            'transfers' => 'Transfer or exchange between funds',
+            'advance' => 'Advance to an employee',
+            'journal' => 'Manual journal entry',
+            'multi' => 'Many vouchers from Excel',
+        ],
+        'all' => 'All operations',
+    ],
 ];

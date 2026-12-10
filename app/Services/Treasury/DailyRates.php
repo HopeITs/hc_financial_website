@@ -192,11 +192,22 @@ class DailyRates
         return $day instanceof CarbonImmutable && $day->format('Y-m-d') === $text ? $day : null;
     }
 
-    /** @return numeric-string|null */
+    /**
+     * A typed or imported rate. A lone comma that is not followed by exactly three digits is a decimal comma
+     * ("1,17" is 1.17, as many keyboards and Excel files write it); any other comma separates thousands ("13,500").
+     *
+     * @return numeric-string|null
+     */
     private function number(string $text, int $scale): ?string
     {
+        $text = str_replace(' ', '', trim($text));
+
+        if (preg_match('/^-?\d+,(\d{1,2}|\d{4,})$/', $text) === 1) {
+            $text = str_replace(',', '.', $text);
+        }
+
         try {
-            return Money::normalize(str_replace([',', ' '], '', trim($text)), $scale);
+            return Money::normalize(str_replace(',', '', $text), $scale);
         } catch (InvalidArgumentException) {
             return null;
         }

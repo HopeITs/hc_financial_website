@@ -13,8 +13,8 @@
     @endif
 
     {{-- Deleting a project: what goes with it, or why it can only be stopped. --}}
-    @if ($removing !== null && $usage !== null)
-        <x-ui.panel :title="__('projects_admin.delete_title', ['project' => $removing->code.' · '.$removing->name])" data-test="delete-preview">
+    @if ($removingProject !== null && $usage !== null)
+        <x-ui.panel :title="__('projects_admin.delete_title', ['project' => $removingProject->code.' · '.$removingProject->name])" data-test="delete-preview">
             <div class="flex flex-col gap-4 p-4 text-sm">
                 @if ($usage['history'] !== [])
                     <div class="rounded-lg border border-status-warn bg-status-warn-soft px-4 py-3 text-status-warn" data-test="delete-blocked">
@@ -27,8 +27,8 @@
                         <p class="mt-2">{{ __('projects_admin.blocked_hint') }}</p>
                     </div>
                     <div class="flex flex-wrap gap-2">
-                        @if ($canStop && $canEdit && ! $removing->isStopped())
-                            <x-ui.button tone="primary" icon="pause-circle" wire:click="stop(@js($removing->code))" data-test="stop-instead">{{ __('projects_admin.stop') }}</x-ui.button>
+                        @if ($canStop && $canEdit && ! $removingProject->isStopped())
+                            <x-ui.button tone="primary" icon="pause-circle" wire:click="stop(@js($removingProject->code))" data-test="stop-instead">{{ __('projects_admin.stop') }}</x-ui.button>
                         @endif
                         <x-ui.button tone="ghost" wire:click="cancelDelete">{{ __('projects_admin.cancel') }}</x-ui.button>
                     </div>

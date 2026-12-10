@@ -31,6 +31,8 @@
     <div class="min-w-0 flex-1"></div>
 
     <div class="flex shrink-0 items-center gap-2">
+        <x-navigation.new-voucher />
+
         <livewire:search-dialog />
 
         @if ($approvals !== null)

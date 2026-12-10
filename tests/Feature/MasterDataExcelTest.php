@@ -102,6 +102,16 @@ it('imports daily rates all together: approved for the Financial Manager, waitin
     expect(DailyRate::query()->where('status', DailyRate::APPROVED)->pluck('rate', 'day')->map(fn ($rate) => (string) $rate)->values()->all())->toBe(['1.160000', '1.170000']);
 });
 
+it('reads a lone comma in a typed rate as the decimal point, and any other comma as thousands', function () {
+    $fadi = mdUser(RoleId::FinancialManager, 'Fadi');
+    $rates = app(DailyRates::class);
+
+    expect((string) $rates->propose('EUR', '2026-11-18', '1,17', null, $fadi, approveNow: true)->rate)->toBe('1.170000')
+        ->and((string) $rates->propose('EUR', '2026-11-19', '1,1725', null, $fadi, approveNow: true)->rate)->toBe('1.172500')
+        ->and((string) $rates->propose('SYP', '2026-11-19', '13,500', null, $fadi, approveNow: true)->rate)->toBe('13500.000000')
+        ->and((string) $rates->propose('SYP', '2026-11-20', '1,300,000', null, $fadi, approveNow: true)->rate)->toBe('1300000.000000');
+});
+
 it('imports monthly rates only for the Financial Manager, and exports them in the columns the import reads', function () {
     $fadi = mdUser(RoleId::FinancialManager, 'Fadi');
 
