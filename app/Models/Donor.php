@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -98,6 +99,38 @@ class Donor extends Model
         });
 
         return $close->count() === 1 ? $close->first() : null;
+    }
+
+    /**
+     * The donors a person picks from on a project or a report filter: every active donor of the list, by its English
+     * name (what projects and entry lines store), plus each name in `$alsoKeep` that is already in use (an older donor
+     * name such as "ACN", or a donor since stopped), so a saved value stays valid and can still be chosen.
+     *
+     * @param  iterable<mixed>  $alsoKeep
+     * @return Collection<string, string> stored value => label shown
+     */
+    public static function choices(iterable $alsoKeep = []): Collection
+    {
+        $donors = self::query()->orderBy('name_en')->get();
+        $choices = $donors->where('is_active', true)
+            ->mapWithKeys(fn (self $donor): array => [trim($donor->name_en) => $donor->localizedName()]);
+
+        foreach ($alsoKeep as $value) {
+            $value = trim((string) $value);
+
+            if ($value === '' || $choices->has($value)) {
+                continue;
+            }
+
+            $wanted = mb_strtolower($value);
+            $match = $donors->first(fn (self $donor): bool => in_array($wanted, array_map(
+                fn (?string $name): string => mb_strtolower(trim((string) $name)), [$donor->name_en, $donor->name_ar, $donor->code]
+            ), true));
+
+            $choices->put($value, $match === null || trim($match->name_en) === $value ? $value : $match->localizedName().' ('.$value.')');
+        }
+
+        return $choices;
     }
 
     /**

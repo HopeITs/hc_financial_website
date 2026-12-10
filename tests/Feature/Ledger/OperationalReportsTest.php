@@ -3,6 +3,7 @@
 use App\Enums\FundSource;
 use App\Enums\RoleId;
 use App\Livewire\OperationalReport;
+use App\Models\Donor;
 use App\Models\GlBudgetLine;
 use App\Models\User;
 use App\Services\Ledger\LineDraft;
@@ -129,4 +130,18 @@ it('serves each report screen and rejects unknown ones', function () {
 
     Livewire::actingAs($user)->test(OperationalReport::class, ['screen' => 'rexp'])->call('export')->assertFileDownloaded('rexp.csv');
     Livewire::actingAs($user)->test(OperationalReport::class, ['screen' => 'nope'])->assertNotFound();
+});
+
+it('offers the donors of the list in the donor filter, keeping older donor names already on entries', function () {
+    Donor::query()->create(['code' => 'ACN', 'name_en' => 'Aid to the Church in Need', 'name_ar' => 'عون الكنيسة المتألمة', 'type' => 'church_agency', 'is_active' => true]);
+    Donor::query()->create(['code' => 'OLD', 'name_en' => 'Old Donor', 'name_ar' => 'مانح قديم', 'type' => 'church_agency', 'is_active' => false]);
+    opFund('SZ', 500);
+    DB::table('gl_voucher_lines')->update(['donor' => 'ACN']);
+    $user = User::query()->findOrFail(createFinanceUser('opdonor', 'secret pass', RoleId::HeadOffice->name, RoleId::HeadOffice->value));
+
+    Livewire::actingAs($user)->test(OperationalReport::class, ['screen' => 'rrev'])
+        ->assertViewHas('donors', fn ($donors): bool => $donors->keys()->sort()->values()->all() === ['ACN', 'Aid to the Church in Need']
+            && str_ends_with($donors->get('ACN'), ' (ACN)'))
+        ->set('donor', 'ACN')
+        ->assertViewHas('data', fn (array $data): bool => $data['rows'] !== []);
 });

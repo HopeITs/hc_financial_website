@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Enums\AccountClass;
 use App\Enums\AccountLevel;
 use App\Livewire\Concerns\HasFormDraft;
+use App\Models\Donor;
 use App\Models\GlAccount;
 use App\Models\GlBudgetLine;
 use App\Models\GlProject;
@@ -13,6 +14,7 @@ use App\Services\Projects\BudgetSheetImport;
 use App\Services\Projects\ProjectWriter;
 use App\Support\Navigation;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
@@ -261,7 +263,7 @@ class ProjectEditor extends Component
         return view('livewire.project-editor', [
             'accounts' => $accounts,
             'restrictions' => self::RESTRICTIONS,
-            'donors' => GlAccount::donorNames(),
+            'donors' => $this->donorChoices(),
             'currencies' => app(Currencies::class)->codes(),
             'isEditing' => $this->editing !== null,
         ]);
@@ -283,7 +285,7 @@ class ProjectEditor extends Component
                     $fail(__('projects.manage.name_taken'));
                 }
             }],
-            'projects.*.donor' => ['nullable', Rule::in(GlAccount::donorNames())],
+            'projects.*.donor' => ['nullable', Rule::in($this->donorChoices()->keys()->all())],
             'projects.*.restriction' => ['required', Rule::in(self::RESTRICTIONS)],
             'projects.*.city' => ['nullable', 'string', 'max:255'],
             'projects.*.donor_currency' => ['required', 'string', 'size:3', 'alpha'],
@@ -294,7 +296,7 @@ class ProjectEditor extends Component
             'projects.*.lines' => ['array'],
             'projects.*.lines.*.name' => ['required', 'string', 'max:255', 'distinct:ignore_case'],
             'projects.*.lines.*.account_code' => ['required', $account],
-            'projects.*.lines.*.donor' => ['nullable', Rule::in(GlAccount::donorNames())],
+            'projects.*.lines.*.donor' => ['nullable', Rule::in($this->donorChoices()->keys()->all())],
             'projects.*.lines.*.budget' => ['required', 'numeric', 'min:0', 'max:9999999999999'],
             'projects.*.lines.*.currency' => ['required', Rule::in(app(Currencies::class)->codes())],
         ];
@@ -321,6 +323,20 @@ class ProjectEditor extends Component
             'projects.*.lines.*.name' => __('projects.manage.line_name'),
             'projects.*.lines.*.budget' => __('projects.manage.line_budget'),
         ];
+    }
+
+    /**
+     * The donors of the list, plus the donor names the project being edited already has (on it or on its lines), so an
+     * older name such as "ACN" does not stop the project from being saved.
+     *
+     * @return Collection<string, string>
+     */
+    private function donorChoices(): Collection
+    {
+        $saved = $this->editing === null ? collect() : GlProject::query()->where('code', $this->editing)->pluck('donor')
+            ->merge(GlBudgetLine::query()->where('project_code', $this->editing)->pluck('donor'));
+
+        return Donor::choices($saved);
     }
 
     private function authorizeWrite(): void

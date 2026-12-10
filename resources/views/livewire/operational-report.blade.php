@@ -14,8 +14,8 @@
             @endforeach
         </x-ui.form-select>
         <x-ui.form-select wire:model.live="donor" :label="__('ledger.op.columns.donor')" :placeholder="__('ledger.op.all')">
-            @foreach ($donors as $option)
-                <option value="{{ $option }}">{{ $option }}</option>
+            @foreach ($donors as $value => $label)
+                <option value="{{ $value }}">{{ $label }}</option>
             @endforeach
         </x-ui.form-select>
         <x-ui.form-select wire:model.live="account" :label="__('ledger.op.account')" :placeholder="__('ledger.op.all')">
