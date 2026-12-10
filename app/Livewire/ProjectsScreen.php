@@ -11,6 +11,7 @@ use App\Services\Projects\ProjectRemoval;
 use App\Services\Projects\ProjectRemovalException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
@@ -112,9 +113,9 @@ class ProjectsScreen extends Component
             'projects' => $projects,
             'canStop' => $canStop,
             'agreements' => ContractProject::query()->whereIn('project_code', $codes)->selectRaw('project_code, count(*) as total')->groupBy('project_code')->pluck('total', 'project_code'),
-            'entries' => Schema::hasTable('gl_voucher_lines') ? \Illuminate\Support\Facades\DB::table('gl_voucher_lines')->whereIn('project_code', $codes)->selectRaw('project_code, count(*) as total')->groupBy('project_code')->pluck('total', 'project_code') : collect(),
+            'entries' => Schema::hasTable('gl_voucher_lines') ? DB::table('gl_voucher_lines')->whereIn('project_code', $codes)->selectRaw('project_code, count(*) as total')->groupBy('project_code')->pluck('total', 'project_code') : collect(),
             'programs' => Schema::hasTable('gl_programs') ? GlProgram::query()->get()->mapWithKeys(fn (GlProgram $program): array => [$program->id => $program->localizedName()]) : collect(),
-            'removing' => $removing,
+            'removingProject' => $removing,
             'usage' => $removing !== null ? $removal->usage($removing->code) : null,
             'canEdit' => $user->canOnScreen('projects', ScreenAction::Edit),
             'canDelete' => $user->canOnScreen('projects', ScreenAction::Delete),
