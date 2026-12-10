@@ -5,11 +5,13 @@ namespace App\Livewire;
 use App\Livewire\Concerns\DefersLoading;
 use App\Livewire\Concerns\HasMonthFilter;
 use App\Livewire\Concerns\HasReportCurrency;
+use App\Models\Donor;
 use App\Models\GlAccount;
 use App\Models\GlProject;
 use App\Services\Ledger\OperationalReports;
 use App\Services\Ledger\ReportFilters;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -79,7 +81,7 @@ class OperationalReport extends Component
             'usesDates' => $this->screen !== 'rfixed',
             'projects' => GlProject::query()->orderBy('code')->get(['code', 'name']),
             'accounts' => GlAccount::query()->orderBy('code')->get(),
-            'donors' => GlAccount::donorNames(),
+            'donors' => Donor::choices(DB::table('gl_voucher_lines')->whereNotNull('donor')->where('donor', '!=', '')->distinct()->pluck('donor')),
         ]);
     }
 
