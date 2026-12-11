@@ -31,6 +31,7 @@ return [
     'staff_wait' => '{1} 1 employee on this project stays on the staff register, waiting for a project.|[2,*] :count employees on this project stay on the staff register, waiting for a project.',
     'cannot_undo' => 'This cannot be undone.',
     'delete_for_good' => 'Delete the project',
+    'delete_failed' => 'The project :project could not be deleted: something else still points at it. Nothing was deleted; stop it instead, or tell IT (the error is in the log).',
     'cannot_delete' => 'Project :project has entries now and cannot be deleted. Stop it instead.',
     'deleted' => 'Project :project deleted, with what was set up for it.',
     'stopped' => 'Project :project stopped: it no longer appears in the lists.',

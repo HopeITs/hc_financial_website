@@ -92,8 +92,11 @@ class ProjectRemoval
                 $share->delete();
             }
 
-            foreach (array_keys(self::SETUP) as $table) {
-                if ($this->has($table) && $table !== 'gl_contract_projects') {
+            // What points at its budget lines first (salary splits and recurring payments may not lose their line),
+            // the budget lines last: in the other order the database refuses (finance report of 2026-12-11).
+            $tables = array_diff(array_keys(self::SETUP), ['gl_contract_projects', 'gl_budget_lines']);
+            foreach ([...$tables, 'gl_budget_lines'] as $table) {
+                if ($this->has($table)) {
                     DB::table($table)->where('project_code', $code)->delete();
                 }
             }

@@ -93,3 +93,28 @@ it('lets only those with the projects screen stop or delete', function () {
     Livewire::actingAs($cashier)->test(ProjectsScreen::class)->assertForbidden();
     expect(GlProject::query()->count())->toBe(2);
 });
+
+it('deletes a project whose budget line a salary split and a recurring payment point at', function () {
+    // Finance report of 2026-12-11: the budget lines were deleted first, and the database refused.
+    (require database_path('migrations/2026_10_26_090000_create_gl_payroll_splits_table.php'))->up();
+    (require database_path('migrations/2026_11_25_090000_create_gl_recurring_payments_table.php'))->up();
+    DB::statement('PRAGMA foreign_keys = ON');
+    GlBudgetLine::query()->create(['key' => 'SZH|Teachers', 'project_code' => 'SZH', 'name' => 'Teachers', 'account_code' => '5101', 'budget' => 1000, 'currency' => 'USD']);
+    DB::table('gl_payroll_splits')->insert(['legacy_employee_id' => 68, 'project_code' => 'SZH', 'budget_line_key' => 'SZH|Teachers', 'percent' => 100, 'valid_from' => '2026-01-01']);
+    DB::table('gl_recurring_payments')->insert([
+        'project_code' => 'SZH', 'budget_line_key' => 'SZH|Teachers', 'payee' => 'Landlord', 'currency' => 'USD', 'amount' => 300,
+        'next_due' => '2027-01-01', 'cash_account' => '1101', 'created_by' => 1,
+    ]);
+
+    Livewire::actingAs(psManager())->test(ProjectsScreen::class)
+        ->call('askDelete', 'SZH')
+        ->assertSeeHtml('data-test="delete-goes"')
+        ->call('delete')
+        ->assertDontSeeHtml('data-test="problems"')
+        ->assertSee(__('projects_admin.deleted', ['project' => 'SZH · Science Zone Homs']));
+
+    expect(GlProject::query()->find('SZH'))->toBeNull()
+        ->and(DB::table('gl_payroll_splits')->count())->toBe(0)
+        ->and(DB::table('gl_recurring_payments')->count())->toBe(0)
+        ->and(GlBudgetLine::query()->count())->toBe(0);
+});
