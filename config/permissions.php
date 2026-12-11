@@ -59,10 +59,11 @@ return [
             $screens(['contracts'], ['view', 'create', 'edit', 'approve', 'delete']),
             // Only the Financial Manager exchanges an instalment fund's pounds with the organisation (2026-11-22).
             $screens(['loanfunds'], ['view', 'approve']),
-            // Micro-project files: the payment order is approved by the Program Manager, the Financial Manager and,
-            // above the threshold, the General Manager (2026-11-23).
+            // Micro-project files: the payment order is approved by the Program Manager, then the Financial Manager;
+            // no General Manager, whatever the amount (2026-12-11).
             $screens(['microfiles'], ['view', 'approve']),
-            // Purchase files: the Financial Manager approves the purchase order, the General Manager after above the threshold (2026-11-24).
+            // Purchase files of the centres: the purchase order is approved once, by the Program Manager, the Financial
+            // Manager, and the General Manager above 2,000 USD (2026-12-11).
             $screens(['purchases'], ['view', 'approve']),
             // The Financial Manager sets the payroll's rate and approves it (2026-11-24).
             $screens(['payroll'], ['view', 'edit', 'approve']),
@@ -118,8 +119,10 @@ return [
         ),
 
         RoleId::ProgramManager->value => array_merge(
-            $screens(['home', 'project-money', 'donors', 'contracts', 'purchases', $operations, $inbox, ...$microHome], $view),
-            $screens(['requests', 'microfiles'], ['view', 'approve']),
+            $screens(['home', 'project-money', 'donors', 'contracts', $operations, $inbox, ...$microHome], $view),
+            // One purchasing flow (2026-12-11): the Program Manager approves a centre's purchase order first, as a
+            // micro-project file; then the Financial Manager, and the General Manager above 2,000 USD.
+            $screens(['requests', 'microfiles', 'purchases'], ['view', 'approve']),
         ),
 
     ],
