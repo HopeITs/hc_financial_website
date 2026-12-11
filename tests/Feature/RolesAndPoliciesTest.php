@@ -88,11 +88,14 @@ it('shows each role only its screens', function (RoleId $role) {
         ->toEqualCanonicalizing($navigation->intersect($permitted)->diff(config('navigation.hidden'))->values()->all());
 })->with(fn () => RoleId::cases());
 
-it('keeps the opening balances screen for Head Office only', function () {
+it('shows the opening balances screen to Head Office, the accountant and the Financial Manager only', function () {
+    // Role review of 2026-11-26: the accountant prepares the opening balances, the Financial Manager approves them.
+    $finance = [RoleId::HeadOffice, RoleId::Accountant, RoleId::FinancialManager];
+
     foreach (RoleId::cases() as $role) {
         $visible = collect(Navigation::visibleGroups(userWithRole($role, 'P'.$role->value)))->flatten();
 
-        expect($visible->contains('opening'))->toBe($role === RoleId::HeadOffice);
+        expect($visible->contains('opening'))->toBe(in_array($role, $finance, true), $role->name);
     }
 });
 
