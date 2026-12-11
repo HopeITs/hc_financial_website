@@ -2,10 +2,9 @@
 
 namespace App\Services\Purchasing;
 
-use App\Enums\RequestStatus;
 use App\Enums\RoleId;
 use App\Models\GlBudgetLine;
-use App\Models\LedgerRequest;
+use App\Models\GlProject;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\PurchaseQuote;
@@ -14,11 +13,11 @@ use App\Models\Voucher;
 use App\Services\Approvals\ApprovalChain;
 use App\Services\Entries\EntryException;
 use App\Services\Ledger\Currencies;
+use App\Services\Projects\ProjectAccess;
 use App\Services\Treasury\MonthlyRates;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -26,13 +25,17 @@ use Illuminate\Support\Str;
 /**
  * The procurement cycle of a purchase file (finance request of 2026-11-24), on the organisation's forms:
  *
- * 1. Purchase request: an approved request of a project, and what this purchase buys from it (items on its budget lines
- *    with estimated prices).
+ * 1. Purchase request: the file is its own request, like a micro-project file (finance decision of 2026-12-11): a project
+ *    and what this purchase buys (items on its budget lines with estimated prices). Files opened before were opened on
+ *    an approved request and keep it.
  * 2. Quotes: the suppliers' prices for each item. Up to 500 USD one quote is enough, up to 2,000 USD two, above that
  *    three. The bids are compared and a supplier is awarded, with the reason.
- * 3. Purchase order: approved by the Financial Manager and, above 2,000 USD, the General Manager.
+ * 3. Purchase order: approved once, by the Program Manager, the Financial Manager and, above 2,000 USD, the General
+ *    Manager. The last approval makes the file's approved request (PurchaseRequests), so its payment, the request rule
+ *    and the project's allocation work as for any request.
  * 4. Goods or service received, with the supplier's invoice: how much came and in what state, or when the service was
- *    done and how well, and whether it is accepted.
+ *    done and how well, and whether it is accepted. The invoice may differ from the order by up to 10 %, with the
+ *    reason, like the extra amount of a micro-project file.
  * 5. Payment (PurchasePayments): a payment voucher to the supplier, or the purchasing officer's advance settled with the
  *    invoice.
  */
@@ -45,42 +48,41 @@ class PurchaseFiles
 
     public const TWO_QUOTES_UP_TO_USD = '2000.00';
 
+    /** How far the invoice may differ from the purchase order, with a reason (finance decision of 2026-12-11). */
+    public const INVOICE_TOLERANCE = '0.10';
+
     /** The forms have room for twenty items, like the Word templates. */
     public const MAX_ITEMS = 20;
 
-    public function __construct(private readonly ApprovalChain $chain, private readonly MonthlyRates $monthly) {}
+    public function __construct(
+        private readonly ApprovalChain $chain,
+        private readonly MonthlyRates $monthly,
+        private readonly ProjectAccess $access,
+        private readonly PurchaseRequests $requests,
+    ) {}
 
     /**
-     * The approved requests a purchase can be made from, newest first.
+     * Opens a purchase file for a project: the file is its own request (finance decision of 2026-12-11).
      *
-     * @return Collection<int, LedgerRequest>
-     */
-    public function openRequests(): Collection
-    {
-        return LedgerRequest::query()->where('status', RequestStatus::Approved->value)->orderByDesc('id')->limit(200)->get();
-    }
-
-    /**
-     * Opens a purchase file on an approved request.
-     *
-     * @param  array{request: string, kind: string, title: string, location?: string, delivery_place?: string, needed_by?: string, currency: string}  $header
+     * @param  array{project: string, kind: string, title: string, location?: string, delivery_place?: string, needed_by?: string, currency: string}  $header
      * @param  list<array{budget_line: string, description: string, unit?: string, quantity: string, estimated_price: string, remarks?: string}>  $items
      *
      * @throws EntryException
      */
     public function create(User $by, array $header, array $items): Purchase
     {
-        $request = ctype_digit(trim($header['request'])) ? LedgerRequest::query()->find((int) $header['request']) : null;
+        $code = trim((string) ($header['project'] ?? ''));
+        $project = $code === '' ? null : GlProject::query()->whereKey($code)->where('is_general_account', false)->first();
 
-        if ($request === null || $request->state() !== RequestStatus::Approved) {
-            throw new EntryException([__('purchases.problem.request')]);
+        if ($project === null || ! $this->access->canOpen($by, $project->code)) {
+            throw new EntryException([__('purchases.problem.project')]);
         }
 
-        [$clean, $rows] = $this->validated($header, $items, $request->project_code);
+        [$clean, $rows] = $this->validated($header, $items, $project->code);
 
-        return DB::transaction(function () use ($by, $request, $clean, $rows): Purchase {
+        return DB::transaction(function () use ($by, $project, $clean, $rows): Purchase {
             $purchase = Purchase::query()->create($clean + [
-                'request_id' => $request->id, 'project_code' => $request->project_code, 'stage' => Purchase::SOURCING,
+                'request_id' => null, 'project_code' => $project->code, 'stage' => Purchase::SOURCING,
                 'created_by' => (int) $by->getAuthIdentifier(),
             ]);
             $purchase->items()->createMany($rows);
@@ -338,24 +340,24 @@ class PurchaseFiles
     /** The role whose approval the purchase order waits for, or null. */
     public function nextRole(Purchase $purchase): ?RoleId
     {
-        return $purchase->stage === Purchase::SUBMITTED ? $this->chain->nextStep($this->usd($purchase, $this->orderTotal($purchase)), $this->approvedRoles($purchase)) : null;
+        return $purchase->stage === Purchase::SUBMITTED ? $this->chain->nextStep($this->usd($purchase, $this->orderTotal($purchase)), $this->approvedRoles($purchase), true) : null;
     }
 
     public function mayApprove(User $user, Purchase $purchase): bool
     {
         return $purchase->stage === Purchase::SUBMITTED
-            && $this->chain->mayApproveNext($this->usd($purchase, $this->orderTotal($purchase)), $this->approvedRoles($purchase), $user->roleIds());
+            && $this->chain->mayApproveNext($this->usd($purchase, $this->orderTotal($purchase)), $this->approvedRoles($purchase), $user->roleIds(), true);
     }
 
     /**
-     * One approval of the purchase order: the Financial Manager, then, above 2,000 USD, the General Manager. The last one
-     * orders it.
+     * One approval of the purchase order: the Program Manager, the Financial Manager, then, above 2,000 USD, the General
+     * Manager. The last one orders it and, for a file with no request, makes its approved request.
      *
      * @throws EntryException
      */
     public function approve(User $by, Purchase $purchase): Purchase
     {
-        return DB::transaction(function () use ($by, $purchase): Purchase {
+        $approved = DB::transaction(function () use ($by, $purchase): Purchase {
             $purchase = Purchase::query()->lockForUpdate()->findOrFail($purchase->id);
             $role = $this->nextRole($purchase);
 
@@ -364,12 +366,24 @@ class PurchaseFiles
             }
 
             $approvals = [...($purchase->approvals ?? []), ['role' => $role->value, 'user' => (int) $by->getAuthIdentifier(), 'name' => $by->name, 'at' => now()->toDateTimeString()]];
-            $done = $this->chain->nextStep($this->usd($purchase, $this->orderTotal($purchase)), [...$this->approvedRoles($purchase), $role]) === null;
+            $done = $this->chain->nextStep($this->usd($purchase, $this->orderTotal($purchase)), [...$this->approvedRoles($purchase), $role], true) === null;
 
             $purchase->update(['approvals' => $approvals] + ($done ? ['stage' => Purchase::ORDERED, 'approved_at' => now(), 'ordered_on' => CarbonImmutable::today()->toDateString()] : []));
 
+            if ($done && $purchase->request_id === null) {
+                $request = $this->requests->approvedFor($purchase->refresh(), $this->orderLines($purchase), $by);
+                $purchase->update(['request_id' => $request->id]);
+            }
+
             return $purchase->refresh();
         });
+
+        // The allocation stands apart from the approval, as for a request approved on its own screen.
+        if ($approved->stage === Purchase::ORDERED && $approved->request !== null) {
+            $this->requests->allocate($approved->request, $by);
+        }
+
+        return $approved;
     }
 
     /** @throws EntryException */
@@ -422,6 +436,12 @@ class PurchaseFiles
             $problems[] = __('purchases.problem.invoice_amount');
         }
 
+        $differenceReason = $this->text($receipt['difference_reason'] ?? null);
+
+        if ($amount !== null && bccomp($amount, '0', 2) === 1) {
+            $problems = [...$problems, ...$this->invoiceDifferenceProblems($purchase, $amount, $differenceReason)];
+        }
+
         $updates = [];
         foreach ($purchase->items as $item) {
             $row = $items[$item->id] ?? [];
@@ -453,7 +473,7 @@ class PurchaseFiles
             throw new EntryException($problems);
         }
 
-        return DB::transaction(function () use ($purchase, $receipt, $receivedOn, $invoiceDate, $amount, $updates): Purchase {
+        return DB::transaction(function () use ($purchase, $receipt, $receivedOn, $invoiceDate, $amount, $updates, $differenceReason): Purchase {
             foreach ($updates as $id => $values) {
                 PurchaseItem::query()->whereKey($id)->update($values);
             }
@@ -462,11 +482,37 @@ class PurchaseFiles
                 'received_on' => $receivedOn?->toDateString(), 'receiving_location' => $this->text($receipt['receiving_location'] ?? null),
                 'invoice_number' => mb_substr(trim($receipt['invoice_number']), 0, 60), 'invoice_date' => $invoiceDate?->toDateString(),
                 'invoice_amount' => $amount, 'accepted' => $receipt['accepted'], 'receipt_remarks' => $this->text($receipt['remarks'] ?? null, 2000),
+                'invoice_difference_reason' => bccomp((string) $amount, $this->orderTotal($purchase), 2) === 0 ? null : $differenceReason,
                 'stage' => Purchase::RECEIVED,
             ]);
 
             return $purchase->refresh();
         });
+    }
+
+    /**
+     * What is wrong with an invoice that differs from the purchase order: up to 10 % either way with the reason (finance
+     * decision of 2026-12-11, like the extra amount of a micro-project file); more needs a new purchase order.
+     *
+     * @return list<string>
+     */
+    public function invoiceDifferenceProblems(Purchase $purchase, string $invoice, ?string $reason): array
+    {
+        $order = $this->orderTotal($purchase);
+        $difference = bcsub($invoice, $order, 2);
+
+        if (bccomp($difference, '0', 2) === 0) {
+            return [];
+        }
+
+        $allowed = bcmul($order, self::INVOICE_TOLERANCE, 2);
+        $absolute = ltrim($difference, '-');
+
+        if (bccomp($absolute, $allowed, 2) === 1) {
+            return [__('purchases.problem.invoice_too_far', ['invoice' => Money::normalize($invoice), 'order' => $order, 'percent' => '10'])];
+        }
+
+        return $reason === null ? [__('purchases.problem.difference_reason', ['invoice' => Money::normalize($invoice), 'order' => $order])] : [];
     }
 
     /** @throws EntryException */

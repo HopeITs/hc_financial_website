@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\FundSource;
 use App\Enums\RoleId;
 use App\Enums\VoucherType;
 use App\Livewire\ExcelTools;
@@ -14,6 +15,8 @@ use App\Models\User;
 use App\Models\Voucher;
 use App\Models\WebUserRole;
 use App\Services\Home\WaitingWork;
+use App\Services\Ledger\LineDraft;
+use App\Services\Ledger\NetAssets;
 use App\Services\Ledger\VoucherApprovals;
 use App\Services\Loans\LoanException;
 use App\Services\Loans\MicroFiles;
@@ -96,6 +99,26 @@ it('keeps a file with no voucher until its payment order is approved in turn', f
     expect($file->stage)->toBe(MicroLoan::APPROVED)
         ->and(Voucher::query()->count())->toBe(0)
         ->and(fn () => $files->save($this->accountant, $file, ['beneficiary' => 'X'], []))->toThrow(LoanException::class);
+});
+
+it('approves a file above 2,000 USD with the Program Manager and the Financial Manager only, never the General Manager', function () {
+    $files = app(MicroFiles::class);
+    $file = $files->save($this->accountant, null, [
+        'beneficiary' => 'Huda Saleh', 'name_en' => 'Huda Saleh', 'national_number' => '0102', 'mobile' => '0944 123 456',
+        'project_number' => '3521', 'profession' => 'Bakery', 'address' => 'Aleppo', 'funding' => 'project:F2F', 'currency' => 'USD',
+        'requested_amount' => '2500', 'recovery_percent' => '50', 'instalment_amount' => '50',
+    ], [['name' => 'Oven', 'kind' => 'Gas', 'quantity' => '1', 'condition' => 'new']]);
+    $files->addQuote($this->accountant, $file, 'Huda', MicroQuote::BENEFICIARY, '2026-05-01', '2500', 'USD', null);
+    $files->addQuote($this->accountant, $file, 'Abu Sami', MicroQuote::MERCHANT, '2026-05-02', '2600', 'USD', null);
+    $file = $files->submit($file);
+
+    $file = $files->approve($this->program, $file);
+    expect($files->nextRole($file))->toBe(RoleId::FinancialManager);
+
+    $file = $files->approve($this->manager, $file);
+    expect($file->stage)->toBe(MicroLoan::APPROVED)
+        ->and($files->nextRole($file))->toBeNull()
+        ->and(array_column($file->approvals, 'role'))->toBe([RoleId::ProgramManager->value, RoleId::FinancialManager->value]);
 });
 
 it('pays the purchases of an approved file only, the file standing for the request above the limit', function () {
@@ -460,8 +483,8 @@ it('spends an instalment fund\'s invoice in full on the grants too, and moves th
     // The same file funded from Caritas's fund in Aleppo, which holds 1,000 USD of repayments.
     $file->update(['project_code' => null, 'funder' => 'Caritas', 'city' => 'Aleppo']);
     ledgerApprovedVoucher(['date' => CarbonImmutable::parse('2026-05-01'), 'type' => VoucherType::Receipt, 'description' => 'Repayments'], [
-        new \App\Services\Ledger\LineDraft('1111', 'USD', debit: 1000, donor: 'Caritas', restriction: \App\Services\Ledger\NetAssets::RESTRICTED, fundSource: \App\Enums\FundSource::RecoveredLoans),
-        new \App\Services\Ledger\LineDraft('1204', 'USD', credit: 1000, donor: 'Caritas', restriction: \App\Services\Ledger\NetAssets::RESTRICTED, fundSource: \App\Enums\FundSource::RecoveredLoans, contact: 'Earlier beneficiaries'),
+        new LineDraft('1111', 'USD', debit: 1000, donor: 'Caritas', restriction: NetAssets::RESTRICTED, fundSource: FundSource::RecoveredLoans),
+        new LineDraft('1204', 'USD', credit: 1000, donor: 'Caritas', restriction: NetAssets::RESTRICTED, fundSource: FundSource::RecoveredLoans, contact: 'Earlier beneficiaries'),
     ]);
 
     $invoice = $purchases->payInvoice($this->accountant, $file->fresh(), ['date' => '2026-05-10', 'cash_account' => '1111', 'amount' => '400', 'merchant' => 'Abu Sami', 'number' => 'F-1', 'description_ar' => 'ماكينة']);

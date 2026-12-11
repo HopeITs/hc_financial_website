@@ -4,7 +4,7 @@ namespace App\Livewire;
 
 use App\Enums\ScreenAction;
 use App\Models\GlBudgetLine;
-use App\Models\LedgerRequest;
+use App\Models\GlProject;
 use App\Models\Purchase;
 use App\Models\User;
 use App\Services\Entries\CashVouchers;
@@ -27,7 +27,7 @@ use Livewire\WithFileUploads;
 
 /**
  * Purchase files (finance request of 2026-11-24): the procurement cycle on one page, step by step: the purchase request
- * on an approved request, the suppliers' quotes and their comparison, the purchase order and its approvals, the goods
+ * of a project (the file is its own request since 2026-12-11), the suppliers' quotes and their comparison, the purchase order and its approvals, the goods
  * or service received with the invoice, and the payment. Each step's form prints from here.
  */
 #[Layout('components.layouts.app')]
@@ -138,7 +138,7 @@ class Purchases extends Component
         $this->items = array_values($this->items) ?: [$this->blankItem()];
     }
 
-    /** Saves the purchase request: a new file on an approved request, or the open file's details. */
+    /** Saves the purchase request: a new file for a project, or the open file's details. */
     public function save(PurchaseFiles $files): void
     {
         $this->clearFeedback();
@@ -322,7 +322,7 @@ class Purchases extends Component
         $current = $this->current();
         $current?->load(['items.budgetLine', 'request', 'project', 'awardedQuote', 'voucher']);
         $editable = $current === null ? $this->file === 'new' : $current->stage === Purchase::SOURCING;
-        $projectCode = $current?->project_code ?? LedgerRequest::query()->find((int) ($this->form['request'] ?? 0))?->project_code;
+        $projectCode = $current?->project_code ?? (($this->form['project'] ?? '') !== '' ? $this->form['project'] : null);
 
         return view('livewire.purchases', [
             'list' => $this->listing(),
@@ -333,7 +333,7 @@ class Purchases extends Component
             'mayApprove' => $current !== null && $user->canOnScreen('purchases', ScreenAction::Approve) && $files->mayApprove($user, $current),
             'nextRole' => $current !== null ? $files->nextRole($current) : null,
             'mayPay' => $current !== null && $this->mayPay(),
-            'requests' => $this->requestChoices($files),
+            'projects' => $this->projectChoices(),
             'budgetLines' => $projectCode !== null ? GlBudgetLine::query()->where('project_code', $projectCode)->orderBy('key')->get()->mapWithKeys(fn (GlBudgetLine $line): array => [$line->key => $line->name])->all() : [],
             'quotesNeeded' => $current !== null ? $files->quotesNeeded($current) : null,
             'estimated' => $current !== null ? $files->estimatedTotal($current) : null,
@@ -394,20 +394,15 @@ class Purchases extends Component
         return Purchase::query()->when($limit !== null, fn (Builder $query) => $query->whereIn('project_code', $limit ?? []));
     }
 
-    /** @return array<int, string> the approved requests of the person's projects: id => label */
-    private function requestChoices(PurchaseFiles $files): array
+    /** @return array<string, string> the person's projects a file can be opened for: code => label */
+    private function projectChoices(): array
     {
         $limit = app(ProjectAccess::class)->limitedTo($this->user());
-        $codes = $limit;
-        $choices = [];
 
-        foreach ($files->openRequests() as $request) {
-            if ($codes === null || in_array($request->project_code, $codes, true)) {
-                $choices[$request->id] = '#'.$request->id.' · '.$request->project_code.' · '.($request->description ?? __('requests.type.'.$request->type)).' · '.Money::normalize($request->amount).' USD';
-            }
-        }
-
-        return $choices;
+        return GlProject::query()->inUse()->where('is_general_account', false)
+            ->when($limit !== null, fn (Builder $query) => $query->whereIn('code', $limit ?? []))
+            ->orderBy('code')->get(['code', 'name'])
+            ->mapWithKeys(fn (GlProject $project): array => [$project->code => $project->code.' · '.$project->name])->all();
     }
 
     private function current(): ?Purchase
@@ -419,7 +414,7 @@ class Purchases extends Component
     {
         $purchase->load('items');
         $this->form = [
-            'request' => (string) $purchase->request_id, 'kind' => $purchase->kind, 'title' => $purchase->title,
+            'project' => $purchase->project_code, 'kind' => $purchase->kind, 'title' => $purchase->title,
             'location' => (string) $purchase->location, 'delivery_place' => (string) $purchase->delivery_place,
             'needed_by' => (string) $purchase->needed_by?->toDateString(), 'currency' => $purchase->currency,
         ];
@@ -441,7 +436,7 @@ class Purchases extends Component
             'receiving_location' => (string) ($purchase->receiving_location ?? $purchase->delivery_place),
             'invoice_number' => (string) $purchase->invoice_number, 'invoice_date' => (string) $purchase->invoice_date?->toDateString(),
             'invoice_amount' => (string) ($purchase->invoice_amount ?? ''), 'accepted' => $purchase->accepted === false ? 'no' : 'yes',
-            'remarks' => (string) $purchase->receipt_remarks,
+            'remarks' => (string) $purchase->receipt_remarks, 'difference_reason' => (string) $purchase->invoice_difference_reason,
         ];
         $this->received = $purchase->items->mapWithKeys(fn ($item): array => [$item->id => [
             'received_quantity' => rtrim(rtrim((string) ($item->received_quantity ?? $item->quantity), '0'), '.'), 'condition' => (string) $item->condition,
@@ -453,7 +448,7 @@ class Purchases extends Component
 
     private function blank(): void
     {
-        $this->form = ['request' => '', 'kind' => Purchase::GOODS, 'title' => '', 'location' => '', 'delivery_place' => '', 'needed_by' => '', 'currency' => 'USD'];
+        $this->form = ['project' => '', 'kind' => Purchase::GOODS, 'title' => '', 'location' => '', 'delivery_place' => '', 'needed_by' => '', 'currency' => 'USD'];
         $this->items = [$this->blankItem()];
         $this->quote = [];
         $this->quotePrices = [];

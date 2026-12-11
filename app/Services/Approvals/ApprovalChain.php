@@ -8,6 +8,7 @@ use App\Enums\RoleId;
  * The approvals something needs, in order: the financial manager, and for more than
  * USD 2,000 (config `permissions.general_manager_threshold_usd`) the General Manager after.
  * Monthly and extra requests (not vouchers) have the Program Manager before the financial manager.
+ * A micro-project file never goes to the General Manager (finance decision of 2026-12-11): `$withGeneralManager` false.
  * A donor receipt voucher uses the same chain; the financial manager has no ceiling on it (see ApprovalPolicy).
  */
 class ApprovalChain
@@ -16,12 +17,12 @@ class ApprovalChain
      * @param  numeric-string  $amountUsd
      * @return list<RoleId>
      */
-    public function stepsFor(string $amountUsd, bool $withProgramManager = false): array
+    public function stepsFor(string $amountUsd, bool $withProgramManager = false, bool $withGeneralManager = true): array
     {
         $steps = $withProgramManager ? [RoleId::ProgramManager, RoleId::FinancialManager] : [RoleId::FinancialManager];
         $threshold = config('permissions.general_manager_threshold_usd');
 
-        if (is_string($threshold) && is_numeric($threshold) && bccomp($amountUsd, $threshold, 2) > 0) {
+        if ($withGeneralManager && is_string($threshold) && is_numeric($threshold) && bccomp($amountUsd, $threshold, 2) > 0) {
             $steps[] = RoleId::GeneralManager;
         }
 
@@ -34,9 +35,9 @@ class ApprovalChain
      * @param  numeric-string  $amountUsd
      * @param  list<RoleId>  $approvedSteps  the steps already approved, in order
      */
-    public function nextStep(string $amountUsd, array $approvedSteps, bool $withProgramManager = false): ?RoleId
+    public function nextStep(string $amountUsd, array $approvedSteps, bool $withProgramManager = false, bool $withGeneralManager = true): ?RoleId
     {
-        return $this->stepsFor($amountUsd, $withProgramManager)[count($approvedSteps)] ?? null;
+        return $this->stepsFor($amountUsd, $withProgramManager, $withGeneralManager)[count($approvedSteps)] ?? null;
     }
 
     /**
@@ -47,9 +48,9 @@ class ApprovalChain
      * @param  list<RoleId>  $approvedSteps
      * @param  list<RoleId>  $roles
      */
-    public function mayApproveNext(string $amountUsd, array $approvedSteps, array $roles, bool $withProgramManager = false): bool
+    public function mayApproveNext(string $amountUsd, array $approvedSteps, array $roles, bool $withProgramManager = false, bool $withGeneralManager = true): bool
     {
-        $next = $this->nextStep($amountUsd, $approvedSteps, $withProgramManager);
+        $next = $this->nextStep($amountUsd, $approvedSteps, $withProgramManager, $withGeneralManager);
 
         if ($next === null) {
             return false;

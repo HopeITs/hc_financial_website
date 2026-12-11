@@ -20,8 +20,8 @@ use Illuminate\Support\Str;
  * Micro-project files (finance decisions of 2026-11-23, from the micro-projects procedure). A beneficiary is first a
  * file with no voucher: the details, the purchase list (طلب مشتريات) and the price quotes. Its payment order (طلب صرف)
  * asks for the amount in the loan's currency, dollars or pounds (pounds worth a dollar value at a rate), with the
- * judicial seizure fee above 3,000 USD; the Program Manager, the Financial Manager and, above the threshold, the General
- * Manager approve it in turn. Only then can the purchases be paid (MicroPurchases).
+ * judicial seizure fee above 3,000 USD; the Program Manager then the Financial Manager approve it (never the General
+ * Manager: finance decision of 2026-12-11). Only then can the purchases be paid (MicroPurchases).
  */
 class MicroFiles
 {
@@ -134,7 +134,7 @@ class MicroFiles
         /** @var numeric-string $seizure */
         $total = bcadd($requested, $seizure, 2);
 
-        return DB::transaction(function () use ($by, $file, $form, $text, $beneficiary, $mobile, $currency, $rate, $requested, $seizure, $recovery, $instalment, $interval, $projectCode, $funder, $city, $rows, $total): MicroLoan {
+        return DB::transaction(function () use ($by, $file, $text, $beneficiary, $mobile, $currency, $rate, $requested, $seizure, $recovery, $instalment, $interval, $projectCode, $funder, $city, $rows, $total): MicroLoan {
             $values = [
                 'beneficiary' => $beneficiary, 'name_en' => $text('name_en'), 'national_number' => $text('national_number', 30), 'mobile' => $mobile,
                 'partners' => $text('partners'), 'project_number' => $text('project_number', 40), 'profession' => $text('profession'), 'address' => $text('address'),
@@ -306,17 +306,17 @@ class MicroFiles
     /** The role whose approval the file waits for, or null when it waits for none. */
     public function nextRole(MicroLoan $file): ?RoleId
     {
-        return $file->stage === MicroLoan::SUBMITTED ? $this->chain->nextStep($this->usdValue($file), $this->approvedRoles($file), true) : null;
+        return $file->stage === MicroLoan::SUBMITTED ? $this->chain->nextStep($this->usdValue($file), $this->approvedRoles($file), true, false) : null;
     }
 
     public function mayApprove(User $user, MicroLoan $file): bool
     {
-        return $file->stage === MicroLoan::SUBMITTED && $this->chain->mayApproveNext($this->usdValue($file), $this->approvedRoles($file), $user->roleIds(), true);
+        return $file->stage === MicroLoan::SUBMITTED && $this->chain->mayApproveNext($this->usdValue($file), $this->approvedRoles($file), $user->roleIds(), true, false);
     }
 
     /**
-     * One approval, in order: the Program Manager, the Financial Manager, then, above the threshold, the General Manager.
-     * The last one approves the file, and its purchases can be paid.
+     * One approval, in order: the Program Manager, then the Financial Manager, whatever the amount (finance decision of
+     * 2026-12-11: no General Manager on a micro-project file). The last one approves the file, and its purchases can be paid.
      *
      * @throws LoanException
      */
@@ -331,7 +331,7 @@ class MicroFiles
             }
 
             $approvals = [...($file->approvals ?? []), ['role' => $role->value, 'user' => (int) $by->getAuthIdentifier(), 'name' => $by->name, 'at' => now()->toDateTimeString()]];
-            $done = $this->chain->nextStep($this->usdValue($file), [...$this->approvedRoles($file), $role], true) === null;
+            $done = $this->chain->nextStep($this->usdValue($file), [...$this->approvedRoles($file), $role], true, false) === null;
 
             $file->update(['approvals' => $approvals] + ($done ? ['stage' => MicroLoan::APPROVED, 'approved_at' => now()] : []));
 
