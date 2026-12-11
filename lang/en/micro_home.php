@@ -8,7 +8,7 @@ return [
     'show' => 'Show',
     'steps' => [
         'draft' => ['title' => 'File and quotes', 'hint' => 'The beneficiary\'s details, the purchase list and at least two quotes.'],
-        'submitted' => ['title' => 'Approval', 'hint' => 'The payment order waits for the Program Manager, the Financial Manager and, above 2,000 USD, the General Manager.'],
+        'submitted' => ['title' => 'Approval', 'hint' => 'The payment order waits for the Program Manager, then the Financial Manager.'],
         'approved' => ['title' => 'Purchases', 'hint' => 'Invoices paid to the merchants directly or through the purchasing officer\'s advance.'],
         'ready' => ['title' => 'Delivery protocol', 'hint' => 'Invoices booked and advances settled: the beneficiary signs and the loan opens.'],
         'active' => ['title' => 'Instalments', 'hint' => 'The loan is open: its instalments are received and followed.'],
