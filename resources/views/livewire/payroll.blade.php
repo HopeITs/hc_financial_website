@@ -287,7 +287,7 @@
                                         @if ($canEdit && ($member->project_code === '' || $member->project_review) && ! empty($member->project_options))
                                             <span class="mt-1 flex flex-wrap gap-1" data-test="project-options-{{ $member->id }}">
                                                 @foreach ($member->project_options as $option)
-                                                    <x-ui.button size="xs" icon="check" wire:click="chooseProject({{ $member->id }}, @js($option))" data-test="choose-{{ $member->id }}-{{ $option }}">{{ $option }}</x-ui.button>
+                                                    <x-ui.button size="xs" icon="check" wire:click="chooseProject({{ $member->id }}, {{ \Illuminate\Support\Js::from($option) }})" data-test="choose-{{ $member->id }}-{{ $option }}">{{ $option }}</x-ui.button>
                                                 @endforeach
                                             </span>
                                         @endif

@@ -204,7 +204,7 @@
                                     <td>
                                         @if ($canNote)
                                             <x-ui.input size="sm" :value="$line['note']" :placeholder="__('donor_financial.note_placeholder')" :aria-label="__('donor_financial.col.note')"
-                                                wire:change="saveNote(@js($line['key']), $event.target.value)" data-test="note-{{ md5($line['key']) }}" />
+                                                wire:change="saveNote({{ \Illuminate\Support\Js::from($line['key']) }}, $event.target.value)" data-test="note-{{ md5($line['key']) }}" />
                                         @else
                                             {{ $line['note'] !== '' ? $line['note'] : '—' }}
                                         @endif
@@ -366,7 +366,7 @@
                                         <td>
                                             @if ($canNote)
                                                 <x-ui.input size="sm" :value="$line['note']" :placeholder="__('donor_financial.note_placeholder')" :aria-label="__('donor_financial.monthly.col.explanation')"
-                                                    wire:change="saveMonthlyNote(@js($line['key']), $event.target.value)" data-test="mnote-{{ md5($line['key']) }}" />
+                                                    wire:change="saveMonthlyNote({{ \Illuminate\Support\Js::from($line['key']) }}, $event.target.value)" data-test="mnote-{{ md5($line['key']) }}" />
                                             @else
                                                 {{ $line['note'] !== '' ? $line['note'] : '—' }}
                                             @endif
