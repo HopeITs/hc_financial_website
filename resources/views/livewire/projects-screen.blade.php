@@ -28,7 +28,7 @@
                     </div>
                     <div class="flex flex-wrap gap-2">
                         @if ($canStop && $canEdit && ! $removingProject->isStopped())
-                            <x-ui.button tone="primary" icon="pause-circle" wire:click="stop(@js($removingProject->code))" data-test="stop-instead">{{ __('projects_admin.stop') }}</x-ui.button>
+                            <x-ui.button tone="primary" icon="pause-circle" wire:click="stop({{ \Illuminate\Support\Js::from($removingProject->code) }})" data-test="stop-instead">{{ __('projects_admin.stop') }}</x-ui.button>
                         @endif
                         <x-ui.button tone="ghost" wire:click="cancelDelete">{{ __('projects_admin.cancel') }}</x-ui.button>
                     </div>
@@ -105,13 +105,13 @@
                             <td class="whitespace-nowrap">
                                 @if ($canStop && $canEdit)
                                     @if ($project->isStopped())
-                                        <x-ui.button size="sm" tone="ghost" icon="play-circle" wire:click="reactivate(@js($project->code))" data-test="reactivate-{{ $project->code }}">{{ __('projects_admin.reactivate') }}</x-ui.button>
+                                        <x-ui.button size="sm" tone="ghost" icon="play-circle" wire:click="reactivate({{ \Illuminate\Support\Js::from($project->code) }})" data-test="reactivate-{{ $project->code }}">{{ __('projects_admin.reactivate') }}</x-ui.button>
                                     @else
-                                        <x-ui.button size="sm" tone="ghost" icon="pause-circle" wire:click="stop(@js($project->code))" wire:confirm="{{ __('projects_admin.stop_confirm') }}" data-test="stop-{{ $project->code }}">{{ __('projects_admin.stop') }}</x-ui.button>
+                                        <x-ui.button size="sm" tone="ghost" icon="pause-circle" wire:click="stop({{ \Illuminate\Support\Js::from($project->code) }})" wire:confirm="{{ __('projects_admin.stop_confirm') }}" data-test="stop-{{ $project->code }}">{{ __('projects_admin.stop') }}</x-ui.button>
                                     @endif
                                 @endif
                                 @if ($canDelete)
-                                    <x-ui.button size="sm" tone="ghost" icon="trash" wire:click="askDelete(@js($project->code))" :aria-label="__('projects_admin.delete')" :tooltip="__('projects_admin.delete')" data-test="delete-{{ $project->code }}" />
+                                    <x-ui.button size="sm" tone="ghost" icon="trash" wire:click="askDelete({{ \Illuminate\Support\Js::from($project->code) }})" :aria-label="__('projects_admin.delete')" :tooltip="__('projects_admin.delete')" data-test="delete-{{ $project->code }}" />
                                 @endif
                             </td>
                         </tr>

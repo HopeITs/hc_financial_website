@@ -47,6 +47,9 @@ it('deletes a project money never passed through, with its budget lines and its 
 
     Livewire::actingAs(psManager())->test(ProjectsScreen::class)
         ->assertSeeHtml('data-test="project-SZH"')
+        // The bin calls the delete with the project's code, not a directive left as text (2026-12-14).
+        ->assertSeeHtml('wire:click="askDelete(&#039;SZH&#039;)"')
+        ->assertDontSeeHtml('@js(')
         ->call('askDelete', 'SZH')
         ->assertSeeHtml('data-test="delete-goes"')
         ->assertDontSeeHtml('data-test="delete-blocked"')

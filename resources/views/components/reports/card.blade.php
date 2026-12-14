@@ -19,13 +19,13 @@
         square
         type="button"
         class="absolute! end-2 top-2"
-        x-on:click="pin(@js($slug))"
-        x-bind:aria-pressed="isFavourite(@js($slug)) ? 'true' : 'false'"
+        x-on:click="pin({{ \Illuminate\Support\Js::from($slug) }})"
+        x-bind:aria-pressed="isFavourite({{ \Illuminate\Support\Js::from($slug) }}) ? 'true' : 'false'"
         :aria-label="__('reports_home.pin', ['report' => __('navigation.screens.'.$slug)])"
         :tooltip="__('reports_home.pin_tip')"
         data-test="pin-{{ $slug }}"
     >
-        <flux:icon name="star" variant="outline" class="size-4 text-secondary-light" x-show="! isFavourite(@js($slug))" />
-        <flux:icon name="star" variant="solid" class="size-4 text-status-warn" x-show="isFavourite(@js($slug))" x-cloak />
+        <flux:icon name="star" variant="outline" class="size-4 text-secondary-light" x-show="! isFavourite({{ \Illuminate\Support\Js::from($slug) }})" />
+        <flux:icon name="star" variant="solid" class="size-4 text-status-warn" x-show="isFavourite({{ \Illuminate\Support\Js::from($slug) }})" x-cloak />
     </x-ui.button>
 </div>
