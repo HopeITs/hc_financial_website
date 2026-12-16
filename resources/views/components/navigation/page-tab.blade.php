@@ -21,8 +21,8 @@
     data-test="{{ $side === 'split' ? 'split-tab' : 'page-tab' }}"
 >
     <span class="ct-icon" aria-hidden="true">
-        <span x-show="isActive(tab) && tab.side !== 'split' && loading" class="ct-spin"></span>
-        <span x-show="! (isActive(tab) && tab.side !== 'split' && loading)" x-html="icon(tab.group)"></span>
+        <span x-show="isLoading(tab)" class="ct-spin"></span>
+        <span x-show="! isLoading(tab)" x-html="icon(tab.group)"></span>
     </span>
     <span x-show="! tab.pinned" class="ct-title" x-text="tab.title"></span>
     <button type="button" x-show="canClose(tab)" class="ct-close" x-on:click.stop="close(tab)" aria-label="{{ __('common.tabs.close') }}" title="{{ __('common.tabs.close') }} (Alt+Shift+W)" data-test="page-tab-close">

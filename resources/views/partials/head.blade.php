@@ -43,6 +43,12 @@
         document.addEventListener('livewire:navigated', mark);
     })();
 </script>
+{{-- Signed out inside a tab's page (the session ended): the whole window goes to sign in, not the tab. --}}
+@guest
+    <script>
+        try { if (window.self !== window.top && window.top.location.origin === window.location.origin) { window.top.location.href = window.location.href; } } catch (e) {}
+    </script>
+@endguest
 <style>
     html[data-embedded] [data-top-bar-actions], html[data-embedded] [data-navigation-sidebar], html[data-embedded] [data-page-tabs],
     html[data-embedded] [data-shell-footer], html[data-embedded] [x-persist="assistant"] { display: none !important; }
