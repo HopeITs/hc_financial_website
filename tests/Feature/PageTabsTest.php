@@ -54,9 +54,20 @@ it('keeps the split screen\'s pages loaded and lets the side menu open pages in 
     // Finance request of 2026-12-03: no reload at every move, and the side menu opens pages in the second screen too.
     $html = $this->actingAs(tabsUser())->get('/chart')->getContent();
 
-    expect($html)->toContain('x-for="id in frames"')
-        ->and($html)->toContain('menuToPane(event)')
+    expect($html)->toContain('ensureFrame(tab)')
+        ->and($html)->toContain('routeClick(event)')
         ->and($html)->toContain('pointerDown($event, tab)');
+});
+
+it('keeps every tab\'s page loaded, so moving between tabs shows it at once, as it was left', function () {
+    // Finance request of 2026-12-16: no reload between tabs. The window's own page steps aside once the tab's page is up.
+    $html = $this->actingAs(tabsUser())->get('/chart')->getContent();
+
+    expect($html)->toContain('data-shell-content')
+        ->and($html)->toContain('html[data-ct-host] [data-shell-content]')
+        ->and($html)->toContain('const LIVE = 8;')
+        ->and($html)->toContain('mayLeave(tab)')
+        ->and($html)->toContain(e(__('drafts.leave_warning')));
 });
 
 it('loads tabs ahead, keeps the split screen out of the page swap, and shows no red loading line', function () {

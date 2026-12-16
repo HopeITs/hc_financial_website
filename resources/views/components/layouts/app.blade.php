@@ -18,7 +18,7 @@
             @endauth
             {{-- The page's menu group, for its tab's icon (components/navigation/page-tabs). --}}
             <span hidden data-page-tab data-group="{{ request()->routeIs('home') ? 'home' : (\App\Support\Navigation::groupOf(is_string(request()->route('screen')) ? request()->route('screen') : null) ?? 'other') }}"></span>
-            <div class="mx-auto flex min-h-full w-full max-w-[90rem] min-[150rem]:max-w-[110rem] flex-1 flex-col pt-4">
+            <div class="mx-auto flex min-h-full w-full max-w-[90rem] min-[150rem]:max-w-[110rem] flex-1 flex-col pt-4" data-shell-content>
                 {{ $slot }}
             </div>
         </flux:main>

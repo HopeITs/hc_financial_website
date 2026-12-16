@@ -13,11 +13,13 @@
     - Split screen: a second page beside the first, in its own pane with its own tabs, resized by its edge. A tab moves
       between the two sides by dragging it onto the other side's tabs or onto the side itself, or from its menu
       (finance request of 2026-12-03); closing the split screen brings its tabs back.
-    - The side last clicked is "in focus" (the other one looks quieter): the side menu opens its pages there. The split screen's
-      pages stay loaded while you work, so moving between its tabs does not load them again.
+    - Every tab keeps its page loaded, like a browser's (finance request of 2026-12-16): moving between tabs, or a tab
+      between the two sides, shows it at once, as it was left. The side last clicked is "in focus" (the other one looks
+      quieter): the side menu, the top bar and the search open their pages there. Up to 8 pages stay loaded; an older
+      one sleeps until it is shown again, never one with changes not saved.
     - Dragging follows the pointer: the other tabs slide aside, and a red line shows where it lands on the other side.
     - Alt+Shift+→ / ← moves to the next / previous tab, Alt+Shift+W closes it, Alt+Shift+N opens a new one,
-      Alt+Shift+S opens or closes the split screen.
+      Alt+Shift+S opens or closes the split screen, Alt+Shift+R reloads the tab.
 --}}
 <style>
     .ct-bar { position: relative; display: flex; align-items: flex-end; gap: 0; min-height: 2.6rem; padding: 0.4rem 0.5rem 0; background: var(--color-secondary-soft); user-select: none; }
@@ -68,17 +70,27 @@
     .ct-menu hr { margin: 0.25rem 0; border: 0; border-top: 1px solid var(--color-secondary-soft); }
     .ct-kbd { font-size: 0.7rem; color: var(--color-secondary-light); }
     /* The split screen: the second page in a pane at the end of the screen, resized by its edge. */
-    .ct-split { position: fixed; top: var(--ct-split-top, 4rem); bottom: 0; inset-inline-end: 0; z-index: 30; display: flex; width: var(--ct-split-w, 45vw); flex-direction: column; border-inline-start: 1px solid var(--color-secondary-soft); background: var(--color-ground); box-shadow: 0 0 24px rgb(16 24 40 / 0.08); }
-    .dark .ct-split { border-color: var(--color-line); background: var(--color-surface-0); }
+    /* The pane draws its tabs and edge; its page is a tab's frame laid over its body, so the body lets it through. */
+    .ct-split { position: fixed; top: var(--ct-split-top, 4rem); bottom: 0; inset-inline-end: 0; z-index: 32; display: flex; width: var(--ct-split-w, 45vw); flex-direction: column; border-inline-start: 1px solid var(--color-secondary-soft); box-shadow: 0 0 24px rgb(16 24 40 / 0.08); pointer-events: none; }
+    .dark .ct-split { border-color: var(--color-line); }
+    .ct-split-head, .ct-split-grip { pointer-events: auto; }
+    .ct-split-body { min-height: 0; flex: 1; }
     .ct-split-head { display: flex; min-height: 2.6rem; flex-shrink: 0; align-items: flex-end; gap: 0.25rem; padding: 0.4rem 0.4rem 0; background: var(--color-secondary-soft); }
     .ct-split-head .ct-tab { height: 2rem; flex-basis: 11rem; }
     .ct-split-head .ct-strip { padding-inline-start: 0.4rem; }
     .dark .ct-split-head { background: var(--color-surface-1); color: var(--color-ink); }
-    .ct-split iframe { width: 100%; min-height: 0; flex: 1; border: 0; background: var(--color-ground); }
     .ct-split-grip { position: absolute; inset-block: 0; inset-inline-start: -5px; z-index: 2; width: 10px; cursor: col-resize; }
     .ct-split-grip::after { content: ''; position: absolute; top: 50%; inset-inline-start: 3px; width: 4px; height: 2.5rem; border-radius: 4px; background: var(--color-secondary-light); transform: translateY(-50%); opacity: 0.6; }
     .ct-split-grip:hover::after { background: var(--color-primary); opacity: 1; }
-    html[data-ct-resizing] .ct-split iframe { pointer-events: none; }
+    /* Each tab's page, kept loaded: shown over the main area or the pane's body, hidden otherwise. */
+    .ct-frames { position: fixed; inset: 0; z-index: 31; pointer-events: none; }
+    .ct-frame { position: fixed; border: 0; background: var(--color-ground); visibility: hidden; pointer-events: none; }
+    .dark .ct-frame { background: var(--color-surface-0); }
+    .ct-frame[data-shown] { visibility: visible; pointer-events: auto; }
+    html[data-ct-resizing] .ct-frame, html[data-ct-dragging] .ct-frame, html[data-ct-press] .ct-frame { pointer-events: none !important; }
+    /* Once the first tab's page is up, it is what is on screen: the window's own page and footer step aside. */
+    html[data-ct-host] [data-shell-content], html[data-ct-host] [data-shell-footer] { display: none !important; }
+    html[data-ct-host], html[data-ct-host] body { overflow: hidden; }
     html[data-ct-resizing] { cursor: col-resize; user-select: none; }
     @media (min-width: 64rem) {
         html[data-split] [data-shell-main] { padding-inline-end: calc(var(--ct-split-w, 45vw) + 0.5rem) !important; }
@@ -92,7 +104,6 @@
     .ct-drop[data-over] { border-color: var(--color-primary); background: rgb(190 31 36 / 0.08); color: var(--color-primary); }
     .ct-drop-main { top: var(--ct-drop-main-top, 7rem); inset-inline-start: 0; inset-inline-end: var(--ct-drop-end, 50vw); }
     .ct-drop-split { top: var(--ct-drop-split-top, 7rem); inset-inline-end: 0; width: var(--ct-drop-w, 50vw); }
-    html[data-ct-dragging] .ct-split iframe { pointer-events: none; }
     html[data-ct-dragging], html[data-ct-dragging] * { cursor: grabbing !important; user-select: none; }
     .ct-ghost { position: fixed; left: 0; top: 0; transition: none !important; z-index: 80; pointer-events: none; background: var(--color-ground); color: var(--color-secondary-dark); font-weight: 600; border-radius: 0.7rem; box-shadow: 0 10px 28px rgb(16 24 40 / 0.25); opacity: 0.96; will-change: transform; }
     .dark .ct-ghost { background: var(--color-surface-2); color: var(--color-ink); }
@@ -107,26 +118,42 @@
 </style>
 
 <script>
-    // The tabs' behaviour; the tabs last as long as the browser tab (sessionStorage), per person. Each tab is on the main
-    // side or on the split side; `activeId` is the main side's page, `split` the split side's, `focus` the side in focus.
+    // The tabs' behaviour; the tabs last as long as the browser tab (sessionStorage), per person.
+    //
+    // Every tab keeps its own page loaded, as a browser's tabs do (finance request of 2026-12-16): its page is a frame of
+    // its own, so moving between tabs, and between the two sides, shows it at once, as it was left: what was typed,
+    // where it was scrolled, its filters. This page itself is the shell around them: the side menu, the top bar, the
+    // search and the links in them open their page in the tab in focus. On a narrow screen (below 768px) the tabs work
+    // as before: one page, which the tabs move between.
     (() => {
         const KEY = 'hc.page-tabs';
         const MAX = 30;
-        const FRAMES = 6;
+        // The most pages kept loaded at once; the least recently used one beyond it sleeps until it is shown again.
+        const LIVE = 8;
         const read = () => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
         const write = (state) => { try { sessionStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
         const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
         const embedded = () => { try { return window.self !== window.top; } catch { return true; } };
         const rtl = () => document.documentElement.dir === 'rtl';
+        const here = () => window.location.pathname + window.location.search;
 
-        /** A page in the split pane hands its middle-clicked links to the tabs of the split side. */
+        /** A link this program opens in a tab: same site, not a download, not signing out, not a new browser tab. */
+        const tabLink = (link, base = window.location.href) => {
+            if (! link || link.target === '_blank' || link.hasAttribute('download') || link.hasAttribute('data-no-tab')) { return null; }
+            const url = new URL(link.getAttribute('href'), base);
+            if (url.origin !== window.location.origin || url.pathname.startsWith('/logout')) { return null; }
+            if (url.hash && url.pathname === new URL(base).pathname && url.search === new URL(base).search) { return null; }
+
+            return url;
+        };
+
+        /** A page inside a tab hands its middle-clicked links to the shell (when the shell cannot reach in itself). */
         const bridge = () => {
             document.addEventListener('mousedown', (event) => { if (event.button === 1 && event.target.closest?.('a[href]')) { event.preventDefault(); } });
             document.addEventListener('auxclick', (event) => {
                 const link = event.target.closest?.('a[href]');
-                if (event.button !== 1 || ! link || link.target === '_blank' || link.hasAttribute('download')) { return; }
-                const url = new URL(link.href, window.location.href);
-                if (url.origin !== window.location.origin || url.pathname.startsWith('/logout')) { return; }
+                const url = event.button === 1 ? tabLink(link) : null;
+                if (! url || window.parent.hcTabs) { return; }
                 event.preventDefault();
                 const title = (link.getAttribute('aria-label') || link.textContent || '').replace(/\s+/g, ' ').trim();
                 window.parent.postMessage({ hcTab: 'open', url: url.pathname + url.search, title }, window.location.origin);
@@ -134,93 +161,129 @@
         };
 
         const register = () => window.Alpine.data('chromeTabs', (config) => {
-            // The tab being dragged, kept outside Alpine so following the pointer costs nothing.
+            // Outside Alpine, so that following the pointer or a page costs nothing: the tabs' frames, the dragged tab, ...
+            const frames = new Map();
+            const used = new Map();
+            let box = null;
             let drag = null;
             let justDragged = false;
-            // When the side menu was last used, so a page it opens can be sent to the side in focus.
             let menuUsedAt = 0;
+            let laidOut = 0;
 
             return {
-                tabs: [], activeId: null, menu: null, icons: {}, loading: false, closed: [],
-                split: null, splitWidth: 0, focus: 'main', frames: [],
+                tabs: [], activeId: null, menu: null, icons: {}, closed: [],
+                split: null, splitWidth: 0, focus: 'main', host: false, loading: false,
                 dragging: null, zones: false, over: null, marker: null,
 
                 init() {
-                    // Inside the split pane the page is shown bare: no second tab bar there, only the bridge for its links.
                     if (embedded()) { bridge(); return; }
 
+                    window.hcTabs = this;
                     this.icons = Object.fromEntries([...this.$el.querySelectorAll('template[data-tab-icon]')].map((t) => [t.dataset.tabIcon, t.innerHTML]));
+                    this.host = window.innerWidth >= 768;
+
+                    // The frames live outside the page's body, so that nothing Livewire does to the body ever reloads them.
+                    box = document.createElement('div');
+                    box.className = 'ct-frames';
+                    box.setAttribute('data-ct-frames', '');
+                    window.Alpine.mutateDom(() => document.documentElement.appendChild(box));
+
                     const saved = read();
                     if (saved && saved.user === config.user && Array.isArray(saved.tabs) && saved.tabs.length > 0) {
-                        this.tabs = saved.tabs.map((tab) => ({ ...tab, side: tab.side === 'split' || tab.id === saved.split ? 'split' : 'main', fresh: false, closing: false }));
+                        this.tabs = saved.tabs.map((tab) => ({ ...tab, side: tab.side === 'split' || tab.id === saved.split ? 'split' : 'main', fresh: false, closing: false, loading: false }));
                         this.activeId = this.tabs.some((tab) => tab.id === saved.activeId && tab.side === 'main') ? saved.activeId : (this.mainTabs()[0]?.id ?? null);
                         this.closed = Array.isArray(saved.closed) ? saved.closed.slice(-10) : [];
                         this.splitWidth = Number(saved.splitWidth) || 0;
+                        this.focus = saved.focus === 'split' ? 'split' : 'main';
                         const pane = this.tabs.find((tab) => tab.id === saved.split && tab.side === 'split') ?? this.splitTabs()[0];
-                        if (pane) { this.showInSplit(pane, saved.focus === 'split'); }
+                        this.split = pane?.id ?? null;
                     }
 
-                    this.sync();
+                    this.adoptPage();
                     this.layoutSplit();
+                    if (this.host) { this.showMain(this.activeMain(), false); }
+                    if (this.splitTab()) { this.ensureFrame(this.splitTab()); }
+                    this.layout();
 
-                    document.addEventListener('livewire:navigate', () => { this.loading = true; });
-                    // The new page's <html> replaces the split screen's settings; they come back at once, before it is shown.
+                    document.addEventListener('livewire:navigate', () => { if (! this.host) { this.loading = true; } });
                     document.addEventListener('livewire:navigating', (event) => event.detail?.onSwap?.(() => this.layoutSplit()));
-                    document.addEventListener('livewire:navigated', () => { this.loading = false; this.sync(); this.layoutSplit(); });
+                    document.addEventListener('livewire:navigated', () => { if (! this.host) { this.loading = false; this.adoptPage(); this.layoutSplit(); } });
+                    document.addEventListener('alpine:navigate', (event) => this.routeNavigate(event));
+                    ['mousedown', 'mouseup', 'click'].forEach((type) => window.addEventListener(type, (event) => this.routeClick(event), true));
                     document.addEventListener('auxclick', (event) => this.middleClick(event));
-                    document.addEventListener('mousedown', (event) => { if (event.button === 1 && this.linkOf(event)) { event.preventDefault(); } });
-                    document.addEventListener('pointerdown', (event) => this.focusFrom(event.target), true);
-                    ['mousedown', 'mouseup', 'click'].forEach((type) => window.addEventListener(type, (event) => this.menuToPane(event), true));
-                    document.addEventListener('pointerover', (event) => this.menuHover(event), true);
-                    // Whatever way the side menu opens a page (a link, Enter in its search), it goes to the side in focus.
+                    document.addEventListener('mousedown', (event) => { if (event.button === 1 && event.target.closest?.('a[href]') && ! event.target.closest('[data-page-tabs]')) { event.preventDefault(); } });
                     ['pointerdown', 'keydown'].forEach((type) => document.addEventListener(type, (event) => { if (event.target.closest?.('[data-navigation-sidebar]')) { menuUsedAt = Date.now(); } }, true));
-                    document.addEventListener('alpine:navigate', (event) => this.menuNavigate(event));
+                    document.addEventListener('pointerdown', (event) => this.focusFrom(event.target), true);
+                    document.addEventListener('pointerover', (event) => this.menuHover(event), true);
                     document.addEventListener('keydown', (event) => this.keys(event));
-                    window.addEventListener('message', (event) => this.fromPane(event));
-                    window.addEventListener('resize', () => this.layoutSplit());
+                    window.addEventListener('message', (event) => this.fromFrame(event));
+                    window.addEventListener('resize', () => { this.layoutSplit(); this.layout(); });
                     window.addEventListener('scroll', () => this.closeMenu(), { passive: true });
                     window.addEventListener('blur', () => {
                         this.closeMenu();
-                        // A click into the split pane moves the focus there.
-                        setTimeout(() => { if (document.activeElement?.closest?.('.ct-split')) { this.focus = 'split'; this.save(); } }, 0);
+                        // A click into a tab's page puts its side in focus.
+                        setTimeout(() => { const tab = this.tabOfFrame(document.activeElement); if (tab) { this.setFocus(this.sideOf(tab)); } }, 0);
                     });
+                    // The page area changes size with the side menu and the split screen: the frames follow it.
+                    const main = document.querySelector('[data-shell-main]');
+                    if (main && window.ResizeObserver) { new ResizeObserver(() => this.layout()).observe(main); }
+                    // The light or dark theme reaches every tab's page.
+                    new MutationObserver(() => this.eachPage((page) => page.documentElement.classList.toggle('dark', document.documentElement.classList.contains('dark'))))
+                        .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
                 },
 
                 /* The two sides. */
                 mainTabs() { return this.tabs.filter((tab) => tab.side !== 'split'); },
                 splitTabs() { return this.tabs.filter((tab) => tab.side === 'split'); },
                 splitTab() { return this.tabs.find((tab) => tab.id === this.split && tab.side === 'split') ?? null; },
+                activeMain() { return this.tabs.find((tab) => tab.id === this.activeId && tab.side !== 'split') ?? null; },
                 mainOpen() { return this.mainTabs().filter((tab) => ! tab.closing).length; },
                 sideOf(tab) { return tab.side === 'split' ? 'split' : 'main'; },
                 otherSide(tab) { return tab.side === 'split' ? 'main' : 'split'; },
                 focusSide() { return this.focus === 'split' && this.splitTab() ? 'split' : 'main'; },
+                activeOf(side) { return side === 'split' ? this.splitTab() : this.activeMain(); },
+                tabOfFrame(element) { return element?.tagName === 'IFRAME' && element.dataset.tab ? this.tabs.find((tab) => tab.id === element.dataset.tab) ?? null : null; },
 
                 page() {
                     const marker = document.querySelector('[data-page-tab]');
                     const suffix = ' - ' + config.appName;
                     const title = document.title.endsWith(suffix) ? document.title.slice(0, -suffix.length).trim() : document.title.trim();
 
-                    return { url: window.location.pathname + window.location.search, title: title || config.appName, group: marker?.dataset.group || 'other' };
+                    return { url: here(), title: title || config.appName, group: marker?.dataset.group || 'other' };
                 },
 
-                /** The main side's tab follows the page on screen. */
-                sync() {
+                /**
+                 * The page this window opened on. Without frames it is the main side's tab. With frames, a page already in a
+                 * tab of the main side is shown there; any other (a link opened, an address typed) opens in a new tab.
+                 */
+                adoptPage() {
                     const page = this.page();
-                    let active = this.tabs.find((tab) => tab.id === this.activeId && tab.side !== 'split');
-                    if (! active) {
+                    let active = this.activeMain();
+                    if (this.host && active && active.url !== page.url) {
+                        active = this.mainTabs().find((tab) => tab.url === page.url) ?? this.insert(this.make(page, 'main'), active.id);
+                    } else if (! active) {
                         active = this.make(page, 'main');
                         this.tabs.push(active);
-                        this.activeId = active.id;
-                    } else {
+                    } else if (! this.host) {
                         Object.assign(active, page);
                     }
+                    this.activeId = active.id;
                     this.save();
                     window.Alpine.nextTick(() => document.querySelector('[data-page-tabs] .ct-bar [data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
                 },
 
                 make(page, side) {
-                    const tab = { id: newId(), pinned: false, fresh: true, closing: false, side, url: page.url, title: page.title, group: page.group || this.groupOf(page.url), frameUrl: null };
+                    const tab = { id: newId(), pinned: false, fresh: true, closing: false, loading: false, side, url: page.url, title: page.title, group: page.group || this.groupOf(page.url) };
                     setTimeout(() => { tab.fresh = false; }, 250);
+
+                    return tab;
+                },
+
+                /** Puts a tab after another one (pinned tabs stay first), or at the end. */
+                insert(tab, after) {
+                    const index = this.tabs.findIndex((item) => item.id === after);
+                    const pinnedEnd = this.tabs.filter((item) => item.pinned).length;
+                    this.tabs.splice(index < 0 ? this.tabs.length : Math.max(index + 1, pinnedEnd), 0, tab);
 
                     return tab;
                 },
@@ -238,28 +301,273 @@
                 },
 
                 save() {
-                    // A page stays loaded in the pane only while its tab is on the split side.
-                    const kept = this.frames.filter((id) => this.tabs.some((tab) => tab.id === id && tab.side === 'split' && ! tab.closing));
-                    if (kept.length !== this.frames.length) { this.frames = kept; }
                     write({ user: config.user, activeId: this.activeId, closed: this.closed, split: this.split, splitWidth: this.splitWidth, focus: this.focus,
                         tabs: this.tabs.filter((tab) => ! tab.closing).map(({ id, pinned, side, url, title, group }) => ({ id, pinned, side, url, title, group })) });
                 },
 
-                linkOf(event) {
-                    const link = event.target.closest?.('a[href]');
-                    if (! link || link.closest('[data-page-tabs]') || link.target === '_blank' || link.hasAttribute('download')) { return null; }
-                    const url = new URL(link.href, window.location.href);
-                    if (url.origin !== window.location.origin || url.pathname.startsWith('/logout')) { return null; }
+                /* Each tab's page. */
 
-                    return { link, url };
+                /** The tab's page, loaded once and then kept; the least recently used beyond LIVE sleep. */
+                ensureFrame(tab) {
+                    used.set(tab.id, Date.now());
+                    if (frames.has(tab.id)) { return frames.get(tab.id); }
+                    const frame = document.createElement('iframe');
+                    frame.className = 'ct-frame';
+                    frame.dataset.tab = tab.id;
+                    frame.title = tab.title;
+                    frame.addEventListener('load', () => this.frameLoaded(tab.id, frame));
+                    frame.src = tab.url;
+                    tab.loading = true;
+                    frames.set(tab.id, frame);
+                    box.appendChild(frame);
+                    this.sleepOld();
+
+                    return frame;
                 },
 
-                middleClick(event) {
-                    if (event.button !== 1) { return; }
-                    const found = this.linkOf(event);
-                    if (! found) { return; }
+                sleepOld() {
+                    const awake = [...frames.keys()].filter((id) => id !== this.activeId && id !== this.split && ! this.dirty(frames.get(id)));
+                    awake.sort((a, b) => (used.get(a) ?? 0) - (used.get(b) ?? 0));
+                    while (frames.size > LIVE && awake.length > 0) { this.dropFrame(awake.shift()); }
+                },
+
+                dropFrame(id) {
+                    frames.get(id)?.remove();
+                    frames.delete(id);
+                    used.delete(id);
+                    const tab = this.tabs.find((item) => item.id === id);
+                    if (tab) { tab.loading = false; }
+                },
+
+                eachPage(callback) {
+                    frames.forEach((frame) => { try { if (frame.contentDocument) { callback(frame.contentDocument, frame); } } catch {} });
+                },
+
+                /** A form in the tab's page with changes not saved yet (resources/js/unsaved-guard). */
+                dirty(frame) {
+                    try {
+                        const form = frame?.contentDocument?.querySelector('[x-data^="unsavedGuard"]');
+                        const state = form && frame.contentWindow.Alpine?.$data(form);
+
+                        return state ? state.dirty && ! state.saving : false;
+                    } catch { return false; }
+                },
+
+                /** Asks before a page with changes not saved yet is closed. */
+                mayLeave(tab) {
+                    const frame = frames.get(tab.id);
+                    if (! this.dirty(frame)) { return true; }
+                    let message = '';
+                    try { message = frame.contentDocument.querySelector('[x-data^="unsavedGuard"]').dataset.unsavedMessage || ''; } catch {}
+
+                    return window.confirm(message || config.unsaved);
+                },
+
+                /** A tab's page has loaded: it is followed from now on, and a click or a key in it reaches the tabs. */
+                frameLoaded(id, frame) {
+                    const tab = this.tabs.find((item) => item.id === id);
+                    if (! tab) { return; }
+                    tab.loading = false;
+                    let page;
+                    try { page = frame.contentDocument; if (frame.contentWindow.location.href === 'about:blank') { return; } } catch { return; }
+
+                    this.follow(tab, frame);
+                    page.documentElement.classList.toggle('dark', document.documentElement.classList.contains('dark'));
+                    page.addEventListener('livewire:navigate', () => { tab.loading = true; });
+                    page.addEventListener('livewire:navigated', () => { tab.loading = false; this.follow(tab, frame); });
+                    page.addEventListener('pointerdown', () => { const live = this.tabs.find((item) => item.id === id); if (live) { this.setFocus(this.sideOf(live)); } }, true);
+                    page.addEventListener('keydown', (event) => this.frameKeys(event), true);
+                    page.addEventListener('mousedown', (event) => { if (event.button === 1 && event.target.closest?.('a[href]')) { event.preventDefault(); } });
+                    page.addEventListener('auxclick', (event) => this.frameLink(event, id), true);
+                    page.addEventListener('click', (event) => { if (event.ctrlKey || event.metaKey) { this.frameLink(event, id); } }, true);
+
+                    if (id === this.activeId && this.host && ! document.documentElement.hasAttribute('data-ct-host')) {
+                        // The first page is up: from now on the tabs' pages are what is on screen.
+                        document.documentElement.dataset.ctHost = '';
+                    }
+                    this.layout();
+                },
+
+                /** The tab follows its page: its address, title and group; the window's address and title follow the main tab's. */
+                follow(tab, frame) {
+                    try {
+                        const page = frame.contentDocument;
+                        const location = frame.contentWindow.location;
+                        const suffix = ' - ' + config.appName;
+                        const title = page.title.endsWith(suffix) ? page.title.slice(0, -suffix.length) : page.title;
+                        tab.url = location.pathname + location.search;
+                        tab.title = title.trim() || tab.title;
+                        tab.group = page.querySelector('[data-page-tab]')?.dataset.group || this.groupOf(tab.url);
+                        frame.title = tab.title;
+                        // The approvals waiting, as the page now counts them.
+                        const count = page.querySelector('[data-test="top-approvals"]');
+                        const shown = document.querySelector('[data-test="top-approvals"]');
+                        if (count && shown && count.innerHTML !== shown.innerHTML) { shown.innerHTML = count.innerHTML; }
+                    } catch {}
+                    if (tab.id === this.activeId) { this.showAddress(tab); }
+                    this.save();
+                },
+
+                showAddress(tab) {
+                    if (! this.host || ! tab) { return; }
+                    try { if (here() !== tab.url) { window.history.replaceState(window.history.state, '', tab.url); } } catch {}
+                    document.title = tab.title + ' - ' + config.appName;
+                },
+
+                /** A middle click, or a Ctrl click, on a link in a tab's page opens it in a new tab beside. */
+                frameLink(event, id) {
+                    if (event.type === 'auxclick' && event.button !== 1) { return; }
+                    const tab = this.tabs.find((item) => item.id === id);
+                    const link = event.target.closest?.('a[href]');
+                    let url = null;
+                    try { url = tabLink(link, frames.get(id)?.contentWindow.location.href); } catch {}
+                    if (! tab || ! url) { return; }
                     event.preventDefault();
-                    const { link, url } = found;
+                    event.stopPropagation();
+                    const text = (link.getAttribute('aria-label') || link.textContent || '').replace(/\s+/g, ' ').trim();
+                    this.open({ url: url.pathname + url.search, title: this.titleOf(url.pathname, text) }, this.sideOf(tab));
+                },
+
+                /** Keys pressed in a tab's page: the tabs' own, and the search (Ctrl+K) of the shell. */
+                frameKeys(event) {
+                    if ((event.ctrlKey || event.metaKey) && ! event.altKey && event.code === 'KeyK') {
+                        event.preventDefault();
+                        window.dispatchEvent(new CustomEvent('hc-search-open'));
+
+                        return;
+                    }
+                    this.keys(event);
+                },
+
+                fromFrame(event) {
+                    if (event.origin !== window.location.origin || event.data?.hcTab !== 'open') { return; }
+                    this.open({ url: event.data.url, title: this.titleOf(event.data.url, event.data.title) }, 'split');
+                },
+
+                /* Where the tabs' pages are. */
+
+                layout() {
+                    if (! box) { return; }
+                    const stamp = ++laidOut;
+                    window.requestAnimationFrame(() => {
+                        if (stamp !== laidOut) { return; }
+                        const main = this.host ? this.mainArea() : null;
+                        const pane = this.splitArea();
+                        frames.forEach((frame, id) => {
+                            const area = id === this.activeId && main ? main : (id === this.split && pane ? pane : null);
+                            if (area) {
+                                Object.assign(frame.style, { left: area.left + 'px', top: area.top + 'px', width: area.width + 'px', height: area.height + 'px' });
+                                // The first page stays hidden while it loads: the page already on screen is the same one.
+                                const waiting = id === this.activeId && ! document.documentElement.hasAttribute('data-ct-host');
+                                frame.toggleAttribute('data-shown', ! waiting);
+                            } else {
+                                frame.removeAttribute('data-shown');
+                            }
+                        });
+                    });
+                },
+
+                /** Under the main tabs: the width of the page area, less the split screen. */
+                mainArea() {
+                    const main = document.querySelector('[data-shell-main]')?.getBoundingClientRect();
+                    const bar = document.querySelector('[data-page-tabs] .ct-bar')?.getBoundingClientRect();
+                    if (! main || ! bar) { return null; }
+                    let left = main.left;
+                    let right = main.right;
+                    const pane = this.splitTab() ? document.querySelector('.ct-split')?.getBoundingClientRect() : null;
+                    if (pane && pane.width > 0) {
+                        // The pane sits at one end of the window (the right, or the left in Arabic): the page stops at its edge.
+                        if (pane.left + pane.width / 2 > window.innerWidth / 2) { right = Math.min(right, pane.left); } else { left = Math.max(left, pane.right); }
+                    }
+                    const top = Math.max(0, bar.bottom);
+
+                    return { left, top, width: Math.max(0, right - left), height: Math.max(0, window.innerHeight - top) };
+                },
+
+                splitArea() {
+                    const body = this.splitTab() ? document.querySelector('.ct-split-body')?.getBoundingClientRect() : null;
+
+                    return body && body.width > 0 ? { left: body.left, top: body.top, width: body.width, height: body.height } : null;
+                },
+
+                /* Opening pages. */
+
+                /** A page opened from the shell (the side menu, the top bar, the search) goes to the tab in focus. */
+                routeClick(event) {
+                    if (event.button !== 0) { return; }
+                    const link = event.target.closest?.('a[href]');
+                    if (! link || link.closest('[data-page-tabs], [data-ct-pane]')) { return; }
+                    const url = tabLink(link);
+                    if (! url) { return; }
+
+                    // Ctrl (or Cmd) click: a new tab beside, as in a browser.
+                    if (event.ctrlKey || event.metaKey) {
+                        if (event.type === 'click') {
+                            event.preventDefault();
+                            event.stopImmediatePropagation();
+                            this.middleClick(event, true);
+                        }
+
+                        return;
+                    }
+
+                    const routed = this.host || (this.focusSide() === 'split' && link.closest('[data-navigation-sidebar]'));
+                    if (! routed) { return; }
+                    // A link Livewire opens itself (wire:navigate) is taken when it asks to (alpine:navigate); any other here.
+                    const livewire = [...link.attributes].some((attribute) => attribute.name.startsWith('wire:navigate'));
+                    if (livewire && this.host) { return; }
+                    event.stopImmediatePropagation();
+                    if (event.type !== 'click') { return; }
+                    event.preventDefault();
+                    link.closest('dialog')?.close();
+                    this.openHere(this.host ? this.focusSide() : 'split', url.pathname + url.search);
+                },
+
+                /** Whatever this window is asked to move to (a link, the search, a button) opens in the tab in focus instead. */
+                routeNavigate(event) {
+                    if (! event.detail?.url) { return; }
+                    const url = new URL(String(event.detail.url), window.location.href);
+                    if (url.origin !== window.location.origin) { return; }
+                    const fromMenu = Date.now() - menuUsedAt < 2000;
+                    if (! this.host && ! (fromMenu && this.focusSide() === 'split')) { return; }
+                    menuUsedAt = 0;
+                    event.preventDefault();
+                    setTimeout(() => { this.loading = false; }, 0);
+                    document.querySelectorAll('dialog[open]').forEach((dialog) => { if (! dialog.closest('[data-page-tabs]')) { dialog.close(); } });
+                    const side = this.host ? this.focusSide() : 'split';
+                    const target = url.pathname + url.search;
+                    // The top bar's reload asks for this window's own address: it reloads the page in focus.
+                    const current = this.activeOf(side);
+                    if (this.host && target === here() && current) { this.reload(current); return; }
+                    this.openHere(side, target);
+                },
+
+                /** Opens a page in the side's tab on screen, in place. */
+                openHere(side, url) {
+                    const tab = this.activeOf(side) ?? this.activeOf('main');
+                    if (! tab) { return; }
+                    tab.url = url;
+                    tab.title = this.titleOf(url, tab.title);
+                    tab.group = this.groupOf(url);
+                    const frame = frames.get(tab.id);
+                    if (! frame && ! this.host && tab.side !== 'split') { window.Livewire.navigate(url); return; }
+                    tab.loading = true;
+                    try {
+                        frame.contentWindow.Livewire.navigate(url);
+                    } catch {
+                        if (frame) { frame.src = url; } else { this.ensureFrame(tab); }
+                    }
+                    this.activate(tab);
+                    this.save();
+                },
+
+                middleClick(event, ctrl = false) {
+                    if (! ctrl && event.button !== 1) { return; }
+                    const link = event.target.closest?.('a[href]');
+                    if (! link || link.closest('[data-page-tabs]')) { return; }
+                    const url = tabLink(link);
+                    if (! url) { return; }
+                    event.preventDefault();
                     const text = (link.getAttribute('aria-label') || link.textContent || '').replace(/\s+/g, ' ').trim();
                     const side = link.closest('[data-navigation-sidebar]') ? this.focusSide() : 'main';
                     this.open({ url: url.pathname + url.search, title: this.titleOf(url.pathname, text) }, side);
@@ -268,47 +576,22 @@
                 /** The side clicked last is in focus; the side menu and the top bar leave it as it is. */
                 focusFrom(target) {
                     if (! target?.closest || target.closest('[data-navigation-sidebar], [data-top-bar-actions], .ct-menu')) { return; }
-                    const side = target.closest('.ct-split') ? 'split' : 'main';
+                    this.setFocus(target.closest('.ct-split') ? 'split' : 'main');
+                },
+
+                setFocus(side) {
                     if (this.focus !== side) { this.focus = side; this.save(); }
                 },
 
-                /**
-                 * With the split side in focus, a page chosen in the side menu opens there, in place. The menu's links open
-                 * their page on mouse down and up (Livewire), so all three are taken here, before the link has them.
-                 */
-                menuToPane(event) {
-                    if (this.focusSide() !== 'split' || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) { return; }
-                    const found = this.linkOf(event);
-                    if (! found || ! found.link.closest('[data-navigation-sidebar]')) { return; }
-                    event.stopImmediatePropagation();
-                    if (event.type !== 'click') { return; }
-                    event.preventDefault();
-                    this.navigatePane(found.url.pathname + found.url.search);
-                },
-
-                /** A page the side menu opens by itself (Livewire.navigate) goes to the pane when the pane is in focus. */
-                menuNavigate(event) {
-                    if (this.focusSide() !== 'split' || Date.now() - menuUsedAt > 2000 || ! event.detail?.url) { return; }
-                    const url = new URL(event.detail.url, window.location.href);
-                    if (url.origin !== window.location.origin) { return; }
-                    menuUsedAt = 0;
-                    event.preventDefault();
-                    // The main side is not moving after all.
-                    setTimeout(() => { this.loading = false; }, 0);
-                    this.navigatePane(url.pathname + url.search);
-                },
-
-                /** Pointing at a side menu link loads its page ahead in the pane, when that is where it will open. */
+                /** Pointing at a side menu link loads its page ahead, in the tab that will show it. */
                 menuHover(event) {
-                    if (this.focusSide() !== 'split') { return; }
                     const link = event.target.closest?.('[data-navigation-sidebar] a[href]');
-                    if (! link) { return; }
-                    const url = new URL(link.href, window.location.href);
-                    if (url.origin !== window.location.origin) { return; }
-                    try { this.prefetch(url.pathname + url.search, this.frameEl(this.split)?.contentDocument); } catch {}
+                    const url = link ? tabLink(link) : null;
+                    if (! url) { return; }
+                    try { this.prefetch(url.pathname + url.search, frames.get(this.activeOf(this.host ? this.focusSide() : 'split')?.id)?.contentDocument); } catch {}
                 },
 
-                /** Loads a page ahead through Livewire's own prefetching, in this page or in a pane's page. */
+                /** Loads a page ahead through Livewire's own prefetching, in this page or in a tab's page. */
                 prefetch(url, page = document) {
                     const link = page?.querySelector('[data-ct-prefetch]');
                     if (! link || ! url) { return; }
@@ -316,42 +599,22 @@
                     link.dispatchEvent(new Event('mouseenter'));
                 },
 
+                /** Pointing at a sleeping tab wakes its page, so it is there when clicked. */
                 hovered(tab) {
-                    if (tab.side !== 'split' && tab.id !== this.activeId && ! drag) { this.prefetch(tab.url); }
-                },
-
-                /** Opens a page in the pane's tab: in place, the way the main side does, without loading the whole page. */
-                navigatePane(url) {
-                    const tab = this.splitTab();
-                    if (! tab) { return; }
-                    const frame = this.frameEl(tab.id);
-                    tab.url = url;
-                    tab.title = this.titleOf(url, tab.title);
-                    tab.group = this.groupOf(url);
-                    try {
-                        frame.contentWindow.Livewire.navigate(url);
-                    } catch {
-                        tab.frameUrl = url;
+                    if (drag || tab.closing) { return; }
+                    if (this.host || tab.side === 'split') {
+                        if (! frames.has(tab.id)) { setTimeout(() => { if (! frames.has(tab.id) && this.tabs.includes(tab) && ! drag) { this.ensureFrame(tab); this.layout(); } }, 150); }
+                    } else if (tab.id !== this.activeId) {
+                        this.prefetch(tab.url);
                     }
-                    this.save();
-                },
-
-                /** A link middle-clicked in the split pane opens a tab on the split side. */
-                fromPane(event) {
-                    if (event.origin !== window.location.origin || event.data?.hcTab !== 'open') { return; }
-                    this.open({ url: event.data.url, title: this.titleOf(event.data.url, event.data.title) }, 'split');
                 },
 
                 /** Adds a tab after the side's current one, without moving to it (unless asked). */
                 open(page, side = 'main', go = false) {
                     if (this.tabs.length >= MAX) { return null; }
-                    const tab = this.make(page, side);
-                    const after = side === 'split' ? this.split : this.activeId;
-                    const index = this.tabs.findIndex((item) => item.id === after);
-                    const pinnedEnd = this.tabs.filter((item) => item.pinned).length;
-                    this.tabs.splice(index < 0 ? this.tabs.length : Math.max(index + 1, pinnedEnd), 0, tab);
+                    const tab = this.insert(this.make(page, side), side === 'split' ? this.split : this.activeId);
                     this.save();
-                    if (go) { side === 'split' ? this.showInSplit(tab) : this.activate(tab); }
+                    if (go) { this.activate(tab); }
 
                     return tab;
                 },
@@ -366,33 +629,36 @@
                     this.activate(tab);
                 },
 
-                /** Shows a tab: on the main side by opening its page, on the split side in the pane. */
+                /** Shows a tab: at once when its page is loaded. */
                 activate(tab) {
                     this.closeMenu();
-                    if (tab.side === 'split') { this.showInSplit(tab); return; }
-                    this.focus = 'main';
-                    if (tab.id === this.activeId) { this.save(); return; }
+                    if (tab.side === 'split') { this.showSplit(tab); return; }
+                    this.showMain(tab);
+                },
+
+                showMain(tab, focus = true) {
+                    if (! tab) { return; }
+                    if (focus) { this.setFocus('main'); }
+                    const moved = tab.id !== this.activeId;
                     this.activeId = tab.id;
                     this.save();
-                    window.Livewire.navigate(tab.url);
+                    if (this.host) {
+                        this.ensureFrame(tab);
+                        this.showAddress(tab);
+                        this.layout();
+                    } else if (moved) {
+                        window.Livewire.navigate(tab.url);
+                    }
                 },
 
-                /** Shows a split tab in the pane. Its page loads once and then stays loaded, so coming back to it is instant. */
-                showInSplit(tab, focus = true) {
+                showSplit(tab, focus = true) {
                     this.split = tab.id;
-                    if (! this.frames.includes(tab.id)) {
-                        tab.frameUrl = tab.url;
-                        const frames = [...this.frames, tab.id];
-                        while (frames.length > FRAMES) { frames.splice(frames.findIndex((id) => id !== tab.id), 1); }
-                        this.frames = frames;
-                    }
-                    if (focus) { this.focus = 'split'; }
+                    if (focus) { this.setFocus('split'); }
+                    this.ensureFrame(tab);
                     this.save();
                     this.layoutSplit();
+                    this.layout();
                 },
-
-                frameOf(id) { return this.tabs.find((tab) => tab.id === id)?.frameUrl || 'about:blank'; },
-                frameEl(id) { return document.querySelector(`.ct-split iframe[data-frame="${id}"]`); },
 
                 /** The tab that takes over when one leaves its side: the next one, else the one before. */
                 neighbour(tab) {
@@ -402,34 +668,31 @@
                     return side[index + 1] ?? side[index - 1] ?? null;
                 },
 
-                /** The split side shows the given tab, or closes when none is left. */
+                /** The split side shows the next tab, or closes when none is left. */
                 paneAfter(tab) {
                     if (tab.id !== this.split) { return; }
                     const next = this.neighbour(tab);
-                    if (next) { this.showInSplit(next, this.focus === 'split'); } else { this.split = null; this.focus = 'main'; }
+                    if (next) { this.showSplit(next, this.focus === 'split'); } else { this.split = null; this.setFocus('main'); }
                 },
 
                 close(tab) {
                     this.closeMenu();
-                    if (tab.pinned || tab.closing || (tab.side !== 'split' && this.mainOpen() <= 1)) { return; }
+                    if (tab.pinned || tab.closing || (tab.side !== 'split' && this.mainOpen() <= 1) || ! this.mayLeave(tab)) { return; }
                     this.closed.push({ url: tab.url, title: tab.title, group: tab.group });
                     this.closed = this.closed.slice(-10);
 
                     if (tab.side === 'split') {
                         this.paneAfter(tab);
                     } else if (tab.id === this.activeId) {
-                        const next = this.neighbour(tab);
-                        if (next) {
-                            this.activeId = next.id;
-                            window.Livewire.navigate(next.url);
-                        }
+                        this.showMain(this.neighbour(tab), false);
                     }
 
-                    // The tab folds away, then leaves.
+                    // The tab folds away, then leaves with its page.
                     tab.closing = true;
                     this.save();
                     this.layoutSplit();
-                    setTimeout(() => { this.tabs = this.tabs.filter((item) => item.id !== tab.id); this.save(); }, 180);
+                    this.layout();
+                    setTimeout(() => { this.dropFrame(tab.id); this.tabs = this.tabs.filter((item) => item.id !== tab.id); this.save(); }, 180);
                 },
 
                 reopen() {
@@ -440,8 +703,8 @@
 
                 closeOthers(tab) {
                     this.closeMenu();
-                    const gone = this.tabs.filter((item) => item.side === tab.side && ! item.pinned && item.id !== tab.id);
-                    gone.forEach((item) => this.closed.push({ url: item.url, title: item.title, group: item.group }));
+                    const gone = this.tabs.filter((item) => item.side === tab.side && ! item.pinned && item.id !== tab.id && this.mayLeave(item));
+                    gone.forEach((item) => { this.closed.push({ url: item.url, title: item.title, group: item.group }); this.dropFrame(item.id); });
                     this.closed = this.closed.slice(-10);
                     this.tabs = this.tabs.filter((item) => ! gone.includes(item));
                     this.activate(tab);
@@ -452,20 +715,25 @@
                     this.closeMenu();
                     const side = this.tabs.filter((item) => item.side === tab.side);
                     const index = side.findIndex((item) => item.id === tab.id);
-                    const gone = side.slice(index + 1).filter((item) => ! item.pinned);
+                    const gone = side.slice(index + 1).filter((item) => ! item.pinned && this.mayLeave(item));
+                    gone.forEach((item) => this.dropFrame(item.id));
                     this.tabs = this.tabs.filter((item) => ! gone.includes(item));
                     if (gone.some((item) => item.id === this.activeId || item.id === this.split)) { this.activate(tab); }
                     this.save();
                 },
 
+                /** Loads the tab's page again, fresh from the server. */
                 reload(tab) {
                     this.closeMenu();
-                    if (tab.side === 'split') {
-                        if (tab.id !== this.split) { this.showInSplit(tab); return; }
-                        try { this.frameEl(tab.id).contentWindow.Livewire.navigate(tab.url); } catch { this.frameEl(tab.id)?.contentWindow?.location.reload(); }
+                    const frame = frames.get(tab.id);
+                    if (! frame) {
+                        if (! this.host && tab.side !== 'split') { tab.id === this.activeId ? window.Livewire.navigate(here()) : this.activate(tab); return; }
+                        this.activate(tab);
+
                         return;
                     }
-                    if (tab.id === this.activeId) { window.Livewire.navigate(window.location.pathname + window.location.search); return; }
+                    tab.loading = true;
+                    try { frame.contentWindow.location.reload(); } catch { frame.src = tab.url; }
                     this.activate(tab);
                 },
 
@@ -482,9 +750,8 @@
                 },
 
                 /**
-                 * Moves a tab to a side, before the given tab of that side (or at its end). On the main side it opens; on the
-                 * split side it shows in the pane, which opens for it. The main side always keeps a page: moving its last tab
-                 * away leaves the home page there.
+                 * Moves a tab to a side, before the given tab of that side (or at its end). Its page goes with it as it is,
+                 * without loading again. The main side always keeps a tab: moving its last one away opens the home page there.
                  */
                 moveTo(tab, side, before = null) {
                     this.closeMenu();
@@ -505,22 +772,19 @@
                         }
                         tab.side = 'split';
                         this.place(tab, before);
-                        this.showInSplit(tab);
-                        if (next) {
-                            this.activeId = next.id;
-                            window.Livewire.navigate(next.url);
-                        }
+                        if (next) { this.showMain(next, false); }
+                        this.showSplit(tab);
                     } else {
                         this.paneAfter(tab);
                         tab.side = 'main';
                         this.place(tab, before);
-                        this.activeId = tab.id;
-                        this.focus = 'main';
-                        window.Livewire.navigate(tab.url);
+                        if (! this.host) { this.dropFrame(tab.id); }
+                        this.showMain(tab);
                     }
 
                     this.save();
                     this.layoutSplit();
+                    this.layout();
                 },
 
                 /** Puts a tab before another one (pinned tabs stay first), or at the end of its side. */
@@ -537,7 +801,7 @@
                 openSplit() {
                     this.closeMenu();
                     if (this.splitTabs().length > 0) {
-                        this.showInSplit(this.splitTab() ?? this.splitTabs()[0]);
+                        this.showSplit(this.splitTab() ?? this.splitTabs()[0]);
 
                         return;
                     }
@@ -545,34 +809,51 @@
                     const chosen = others[others.length - 1];
                     if (chosen) { this.moveTo(chosen, 'split'); return; }
                     // One page only: a copy of it opens beside it.
-                    this.open({ ...this.page() }, 'split', true);
+                    const page = this.activeMain() ?? this.page();
+                    this.open({ url: page.url, title: page.title, group: page.group }, 'split', true);
                 },
 
                 toggleSplit() { this.split ? this.closeSplit() : this.openSplit(); },
 
-                /** Closing the split screen brings its tabs back to the main side. */
+                /** Closing the split screen brings its tabs, with their pages, back to the main side. */
                 closeSplit() {
                     this.closeMenu();
-                    this.tabs.forEach((tab) => { if (tab.side === 'split') { tab.side = 'main'; } });
+                    this.tabs.forEach((tab) => {
+                        if (tab.side !== 'split') { return; }
+                        tab.side = 'main';
+                        if (! this.host) { this.dropFrame(tab.id); }
+                    });
                     this.tabs = [...this.tabs.filter((tab) => tab.pinned), ...this.tabs.filter((tab) => ! tab.pinned)];
                     this.split = null;
-                    this.focus = 'main';
+                    this.setFocus('main');
                     this.save();
                     this.layoutSplit();
+                    this.layout();
                 },
 
-                /** The two sides trade their pages. */
+                /** The two sides trade their pages, as they are. */
                 swapSplit() {
-                    const main = this.tabs.find((tab) => tab.id === this.activeId);
+                    const main = this.activeMain();
                     const pane = this.splitTab();
                     if (! main || ! pane) { return; }
                     main.side = 'split';
                     pane.side = 'main';
-                    this.activeId = pane.id;
-                    this.showInSplit(main, false);
-                    this.focus = 'main';
-                    this.save();
-                    window.Livewire.navigate(pane.url);
+                    if (this.host) {
+                        this.activeId = pane.id;
+                        this.split = main.id;
+                        this.ensureFrame(main);
+                        this.ensureFrame(pane);
+                        this.showAddress(pane);
+                        this.setFocus('main');
+                        this.save();
+                        this.layout();
+
+                        return;
+                    }
+                    this.dropFrame(pane.id);
+                    this.showSplit(main, false);
+                    this.setFocus('main');
+                    this.showMain(pane, false);
                 },
 
                 layoutSplit() {
@@ -585,6 +866,7 @@
                     root.style.setProperty('--ct-drop-w', (open ? width : Math.round(window.innerWidth / 2)) + 'px');
                     root.style.setProperty('--ct-drop-end', (open ? width : Math.round(window.innerWidth / 2)) + 'px');
                     if (open) { root.dataset.split = ''; } else { delete root.dataset.split; }
+                    window.Alpine.nextTick(() => this.layout());
                 },
 
                 resizeSplit(event) {
@@ -602,31 +884,6 @@
                     window.addEventListener('pointerup', stop);
                 },
 
-                /** A page loaded in the pane: its tab follows it as it moves on, and a click in it puts the pane in focus. */
-                splitLoaded(frame, id) {
-                    const follow = () => {
-                        const tab = this.tabs.find((item) => item.id === id);
-                        if (! tab) { return; }
-                        try {
-                            const location = frame.contentWindow.location;
-                            if (location.href === 'about:blank') { return; }
-                            const title = frame.contentDocument.title;
-                            const suffix = ' - ' + config.appName;
-                            tab.url = location.pathname + location.search;
-                            tab.title = (title.endsWith(suffix) ? title.slice(0, -suffix.length) : title).trim() || tab.title;
-                            tab.group = this.groupOf(tab.url);
-                            this.save();
-                        } catch {}
-                    };
-                    follow();
-                    try {
-                        const page = frame.contentDocument;
-                        page.addEventListener('livewire:navigated', follow);
-                        page.addEventListener('pointerdown', () => { if (this.focus !== 'split') { this.focus = 'split'; this.save(); } }, true);
-                        page.addEventListener('keydown', (event) => this.keys(event));
-                    } catch {}
-                },
-
                 /* Dragging a tab, with the pointer: within its side the others slide aside; on the other side a line shows where it lands. */
                 pointerDown(event, tab) {
                     if (event.button !== 0 || event.target.closest('.ct-close') || tab.closing) { return; }
@@ -639,11 +896,14 @@
                     const up = () => { finish(); this.dropTab(); };
                     const cancel = () => { finish(); this.cancelDrag(); };
                     const finish = () => {
+                        delete document.documentElement.dataset.ctPress;
                         window.removeEventListener('pointermove', move);
                         window.removeEventListener('pointerup', up);
                         window.removeEventListener('pointercancel', cancel);
                     };
                     drag.cancel = () => { finish(); this.cancelDrag(); };
+                    // While the tab is held the pages let the pointer through, so a quick move over them still drags.
+                    document.documentElement.dataset.ctPress = '';
                     window.addEventListener('pointermove', move);
                     window.addEventListener('pointerup', up);
                     window.addEventListener('pointercancel', cancel);
@@ -659,7 +919,6 @@
                     drag.order = this.tabs.slice();
                     this.dragging = tab.id;
                     document.documentElement.dataset.ctDragging = '';
-                    if (tab.side === 'split') { this.prefetch(tab.url); } else if (tab.id === this.activeId) { this.prefetch(this.neighbour(tab)?.url); }
                     const ghost = document.createElement('div');
                     ghost.className = 'ct-tab ct-ghost';
                     ghost.style.width = drag.width + 'px';
@@ -797,6 +1056,7 @@
                     else if (event.code === 'KeyW') { event.preventDefault(); if (open[index]) { this.close(open[index]); } }
                     else if (event.code === 'KeyN') { event.preventDefault(); this.newTab(); }
                     else if (event.code === 'KeyS') { event.preventDefault(); this.toggleSplit(); }
+                    else if (event.code === 'KeyR') { event.preventDefault(); if (open[index]) { this.reload(open[index]); } }
                 },
 
                 openMenu(event, tab) {
@@ -808,6 +1068,7 @@
                 closeMenu() { this.menu = null; },
                 menuTab() { return this.tabs.find((tab) => tab.id === this.menu?.id) ?? null; },
                 isActive(tab) { return tab.side === 'split' ? tab.id === this.split : tab.id === this.activeId; },
+                isLoading(tab) { return tab.loading || (! this.host && tab.side !== 'split' && tab.id === this.activeId && this.loading); },
                 canClose(tab) { return ! tab.pinned && (tab.side === 'split' || this.mainOpen() > 1); },
                 icon(group) { return this.icons[group] ?? this.icons.other ?? ''; },
             };
@@ -824,6 +1085,7 @@
         'home' => route('home', absolute: false),
         'homeTitle' => __('navigation.menu.home'),
         'screens' => \App\Support\Navigation::tabScreens(),
+        'unsaved' => __('drafts.leave_warning'),
     ]) }})"
     data-page-tabs
     data-test="page-tabs"
@@ -891,10 +1153,8 @@
                 <button type="button" class="ct-tool" x-on:click="swapSplit()" title="{{ __('common.tabs.split_swap') }}" aria-label="{{ __('common.tabs.split_swap') }}" data-test="split-swap"><flux:icon name="arrows-right-left" variant="micro" class="size-4" /></button>
                 <button type="button" class="ct-tool" x-on:click="closeSplit()" title="{{ __('common.tabs.split_close') }}" aria-label="{{ __('common.tabs.split_close') }}" data-test="split-close"><flux:icon name="x-mark" variant="micro" class="size-4" /></button>
             </div>
-            {{-- One page per split tab, loaded once and kept while its tab stays here; only the shown one is visible. --}}
-            <template x-for="id in frames" :key="id">
-                <iframe x-show="id === split" :src="frameOf(id)" :data-frame="id" x-on:load="splitLoaded($event.target, id)" title="{{ __('common.tabs.split') }}"></iframe>
-            </template>
+            {{-- The split tab's page is laid over this body (the tabs' frames, kept loaded). --}}
+            <div class="ct-split-body"></div>
         </aside>
     </template>
     </div>
