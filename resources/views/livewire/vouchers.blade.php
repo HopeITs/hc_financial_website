@@ -242,6 +242,55 @@
             </x-ui.modal>
         @endif
 
+        @if ($budgetOpen !== [] || $budgetDecisions->isNotEmpty())
+            <x-ui.panel :title="__('budget.panel_title')" :subtitle="$budgetOpen !== [] ? __('budget.panel_hint') : null" class="p-0" data-test="budget-control">
+                @if ($budgetOpen !== [])
+                    <ul class="flex flex-col gap-3 p-4 text-sm" data-test="budget-open">
+                        @foreach ($budgetOpen as $exception)
+                            <li wire:key="budget-open-{{ $exception['match'] }}" class="flex flex-col gap-2 rounded-lg border border-status-warn bg-status-warn-soft px-3 py-2 text-status-warn">
+                                @if ($exception['kind'] === 'overrun')
+                                    <span>{{ __('budget.overrun_line', ['line' => $exception['budget_line_key']]) }}
+                                        <span dir="ltr">{{ __('budget.overrun_figures', ['budget' => $exception['budget'], 'spent' => $exception['spent'], 'amount' => $exception['amount'], 'currency' => $exception['currency']]) }}</span>
+                                    </span>
+                                @else
+                                    <span>{{ __('budget.outside_line', ['project' => $exception['project_code'], 'account' => $exception['account_code']]) }}
+                                        <x-money :amount="$exception['amount']" currency="USD" />
+                                    </span>
+                                    @if ($canDecideBudget)
+                                        <x-ui.form-segmented wire:model="budgetChoices.{{ $exception['match'] }}" :label="__('budget.outside_choice')" :options="[
+                                            ['value' => 'keep', 'label' => __('budget.choice_keep'), 'test' => 'choice-keep'],
+                                            ['value' => 'core', 'label' => __('budget.choice_core'), 'test' => 'choice-core'],
+                                        ]" class="max-w-xl" />
+                                    @endif
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+
+                    @if ($canDecideBudget)
+                        <form wire:submit="decideBudget" class="flex flex-col gap-3 border-t border-secondary-soft p-4 dark:border-line" data-test="budget-decide-form">
+                            <x-ui.form-textarea wire:model="budgetReason" :label="__('budget.reason')" rows="2" required data-test="budget-reason" />
+                            <div><x-ui.button type="submit" tone="primary" data-test="budget-decide">{{ __('budget.decide') }}</x-ui.button></div>
+                        </form>
+                    @else
+                        <p class="border-t border-secondary-soft px-4 py-3 text-sm text-secondary-medium dark:border-line dark:text-ink-muted" data-test="budget-waiting">{{ __('budget.waiting_fm') }}</p>
+                    @endif
+                @endif
+
+                @if ($budgetDecisions->isNotEmpty())
+                    <ul class="flex flex-col gap-1 border-t border-secondary-soft px-4 py-3 text-sm first:border-t-0 dark:border-line" data-test="budget-decisions">
+                        @foreach ($budgetDecisions as $decision)
+                            <li wire:key="budget-decision-{{ $decision->id }}">
+                                {{ $decision->kind === 'overrun' ? __('budget.decided_overrun', ['line' => $decision->budget_line_key]) : __('budget.decided_outside_'.$decision->decision, ['project' => $decision->project_code, 'account' => $decision->account_code]) }}
+                                · {{ $names[$decision->decided_by] ?? '—' }} · <span dir="ltr">{{ $decision->created_at?->format('d/m/Y') }}</span>
+                                <span class="block text-secondary-medium dark:text-ink-muted">{{ $decision->reason }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </x-ui.panel>
+        @endif
+
         @if ($showActions)
             <x-ui.panel class="flex flex-wrap items-center gap-3 p-4" data-test="approval-actions">
                 <x-ui.button tone="primary" wire:click="approve" :disabled="! $canApprove" data-test="approve">{{ __('vouchers.approve') }}</x-ui.button>
