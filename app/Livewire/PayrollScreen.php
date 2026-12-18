@@ -35,7 +35,7 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class PayrollScreen extends Component
 {
-    /** `payrolls` or `staff`. */
+    /** `payrolls`, `staff`, or `splits` (the salary split, for those who may see it). */
     #[Url]
     public string $tab = 'payrolls';
 
@@ -392,8 +392,14 @@ class PayrollScreen extends Component
         abort_unless($user->canOnScreen('payroll', ScreenAction::View), 403);
         $current = ctype_digit($this->open) ? Payroll::query()->with(['lines', 'project'])->find((int) $this->open) : null;
         $arabic = app()->getLocale() === 'ar';
+        // The salary split is a tab for those who may see it (finance clean-up of 2026-12-18).
+        $tabs = $user->canOnScreen('salaries', ScreenAction::View) ? ['payrolls', 'staff', 'splits'] : ['payrolls', 'staff'];
+        if (! in_array($this->tab, $tabs, true)) {
+            $this->tab = 'payrolls';
+        }
 
         return view('livewire.payroll', [
+            'tabs' => $tabs,
             'payrolls' => Payroll::query()->with('project')->orderByDesc('month')->orderBy('project_code')->limit(120)->get(),
             'current' => $current,
             'totals' => $current !== null ? $payrolls->totals($current) : null,

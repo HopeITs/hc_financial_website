@@ -239,11 +239,11 @@ it('shows the purchase files screen and prints its forms', function () {
         ->assertSeeHtml('data-test="print-cba"');
 
     foreach (['pr', 'rfq', 'cba'] as $form) {
-        $this->actingAs($ann)->get(route('entries.purchases.print', ['purchase' => $purchase->id, 'form' => $form]))
+        $this->actingAs($ann)->get(route('operations.purchases.print', ['purchase' => $purchase->id, 'form' => $form]))
             ->assertOk()->assertSee('Paint');
     }
 
-    $this->actingAs(puUser(RoleId::Employee, 'Emp'))->get(route('entries.purchases'))->assertForbidden();
+    $this->actingAs(puUser(RoleId::Employee, 'Emp'))->get(route('operations.purchases'))->assertForbidden();
 });
 
 it('finds a purchase file from the search, by number or supplier', function () {

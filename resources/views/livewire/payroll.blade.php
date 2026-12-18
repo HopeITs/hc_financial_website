@@ -7,14 +7,15 @@
     <x-ui.page-header :title="__('navigation.screens.payroll')" :subtitle="__('payroll.intro')" />
 
     <div class="flex gap-2" role="tablist">
-        @foreach (['payrolls', 'staff'] as $name)
+        {{-- The salary split is the payroll's third tab, for those who may see it (finance clean-up of 2026-12-18). --}}
+        @foreach ($tabs as $name)
             <x-ui.button size="sm" :tone="$tab === $name ? 'primary' : 'secondary'" wire:click="$set('tab', '{{ $name }}')" role="tab" :aria-selected="$tab === $name ? 'true' : 'false'" data-test="tab-{{ $name }}">{{ __('payroll.tabs.'.$name) }}</x-ui.button>
         @endforeach
-        {{-- The salary split is the payroll's third tab, on its own screen (finance decision of 2026-11-25). --}}
-        @can('screen', ['salaries', 'view'])
-            <x-ui.button size="sm" tone="secondary" :href="route(\App\Support\Navigation::routeName('salaries'))" wire:navigate data-test="tab-split">{{ __('navigation.screens.salaries') }}</x-ui.button>
-        @endcan
     </div>
+
+    @if ($tab === 'splits')
+        <livewire:salaries embedded :key="'payroll-splits'" />
+    @endif
 
     @if ($notice)
         <div class="rounded-lg border border-secondary-soft bg-white px-4 py-2 text-sm dark:border-line dark:bg-surface-1" role="status" data-test="notice">{{ $notice }}</div>
@@ -287,7 +288,7 @@
                                         @if ($canEdit && ($member->project_code === '' || $member->project_review) && ! empty($member->project_options))
                                             <span class="mt-1 flex flex-wrap gap-1" data-test="project-options-{{ $member->id }}">
                                                 @foreach ($member->project_options as $option)
-                                                    <x-ui.button size="xs" icon="check" wire:click="chooseProject({{ $member->id }}, @js($option))" data-test="choose-{{ $member->id }}-{{ $option }}">{{ $option }}</x-ui.button>
+                                                    <x-ui.button size="xs" icon="check" wire:click="chooseProject({{ $member->id }}, {{ \Illuminate\Support\Js::from($option) }})" data-test="choose-{{ $member->id }}-{{ $option }}">{{ $option }}</x-ui.button>
                                                 @endforeach
                                             </span>
                                         @endif
@@ -309,7 +310,7 @@
                 </table>
             </x-ui.scroll-table>
         </x-ui.panel>
-    @else
+    @elseif ($tab !== 'splits')
         {{-- The payrolls --}}
         @if ($canCreate)
             <x-ui.panel :title="__('payroll.new_title')" :subtitle="__('payroll.new_hint')">
@@ -368,8 +369,8 @@
             <x-ui.panel :title="__('payroll.payroll_title', ['project' => $current->project_code, 'month' => $current->month->format('m/Y')])" :subtitle="__('payroll.statuses.'.$current->status)" data-test="payroll-panel">
                 <div class="flex flex-col gap-4 p-4">
                     <div class="flex flex-wrap items-center gap-3">
-                        <a href="{{ route('operations.payroll.print', ['payroll' => $current->id, 'form' => 'summary']) }}" target="_blank" rel="noopener" class="text-sm underline" data-test="print-summary">{{ __('payroll.print_summary') }}</a>
-                        <a href="{{ route('operations.payroll.print', ['payroll' => $current->id, 'form' => 'payslips']) }}" target="_blank" rel="noopener" class="text-sm underline" data-test="print-payslips">{{ __('payroll.print_payslips') }}</a>
+                        <a href="{{ route('people.payroll.print', ['payroll' => $current->id, 'form' => 'summary']) }}" target="_blank" rel="noopener" class="text-sm underline" data-test="print-summary">{{ __('payroll.print_summary') }}</a>
+                        <a href="{{ route('people.payroll.print', ['payroll' => $current->id, 'form' => 'payslips']) }}" target="_blank" rel="noopener" class="text-sm underline" data-test="print-payslips">{{ __('payroll.print_payslips') }}</a>
                         {{-- The month's absences, bonuses and deductions from Excel (finance request of 2026-11-25). --}}
                         <livewire:excel-tools kind="payroll_lines" :context="['payroll' => $current->id]" :key="'excel-payroll-'.$current->id.'-'.$current->status" />
                         <div class="ms-auto"><x-ui.button size="sm" tone="ghost" icon="x-mark" wire:click="closePayroll" :aria-label="__('payroll.close')" /></div>

@@ -8,6 +8,9 @@ use App\Enums\VoucherType;
 use App\Livewire\Concerns\HasMonthFilter;
 use App\Models\User;
 use App\Models\Voucher;
+use App\Models\VoucherBudgetDecision;
+use App\Services\Budget\BudgetControl;
+use App\Services\Budget\BudgetDecisionException;
 use App\Services\Ledger\LedgerRuleException;
 use App\Services\Ledger\PendingVoucherChanges;
 use App\Services\Ledger\ReverseVoucher;
@@ -20,6 +23,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -84,6 +88,30 @@ class Vouchers extends Component
 
     /** @var list<string> */
     public array $failures = [];
+
+    /** The Financial Manager's written reason for the budget exceptions of the open voucher (2026-12-16). */
+    public string $budgetReason = '';
+
+    /** @var array<string, string> per outside spend (its match key): "keep" on the agreement or "core" to CHC's own funds */
+    public array $budgetChoices = [];
+
+    /**
+     * Records the Financial Manager's decision on the budget exceptions of the open voucher: an overrun is approved,
+     * a spend outside the budget stays on the agreement or moves to CHC's own funds. The voucher is then approved as usual.
+     */
+    public function decideBudget(BudgetControl $control): void
+    {
+        Gate::authorize('screen', ['vouchers', 'approve']);
+        $this->reset('notice', 'failures');
+
+        try {
+            $control->decide($this->pending(), $this->user(), $this->budgetReason, $this->budgetChoices);
+            $this->reset('budgetReason', 'budgetChoices');
+            $this->notice = __('budget.decided_notice');
+        } catch (BudgetDecisionException $refused) {
+            $this->failures = [$refused->getMessage()];
+        }
+    }
 
     public function mount(): void
     {
@@ -386,8 +414,38 @@ class Vouchers extends Component
             'canChange' => $user instanceof User && app(PendingVoucherChanges::class)->problem($voucher, $user) === null,
             'reversedBy' => Voucher::query()->where('reverses_id', $voucher->id)->value('id'),
             'rejection' => $rejection,
+            ...$this->budgetDetail($voucher, $pending, $user instanceof User ? $user : null),
             'totalDebit' => $voucher->lines->reduce(fn (string $sum, $line) => bcadd($sum, Money::normalize($line->debit_usd), 2), Money::zero()),
             'totalCredit' => $voucher->lines->reduce(fn (string $sum, $line) => bcadd($sum, Money::normalize($line->credit_usd), 2), Money::zero()),
+        ];
+    }
+
+    /**
+     * The budget exceptions of a voucher and the decisions already written on it (2026-12-16). A pending voucher shows
+     * its open exceptions, and the Financial Manager the form to decide them; any voucher shows the decisions it carries.
+     *
+     * @return array<string, mixed>
+     */
+    private function budgetDetail(Voucher $voucher, bool $pending, ?User $user): array
+    {
+        if (! Schema::hasTable('gl_voucher_budget_decisions')) {
+            return ['budgetOpen' => [], 'budgetDecisions' => collect(), 'canDecideBudget' => false];
+        }
+
+        $control = app(BudgetControl::class);
+        $open = $pending ? $control->undecided($voucher) : [];
+
+        // Each outside spend starts on "stays on the agreement"; the Financial Manager may switch it to CHC's own funds.
+        foreach ($open as $exception) {
+            if ($exception['kind'] === VoucherBudgetDecision::OUTSIDE) {
+                $this->budgetChoices[$exception['match']] ??= VoucherBudgetDecision::KEEP;
+            }
+        }
+
+        return [
+            'budgetOpen' => $open,
+            'budgetDecisions' => VoucherBudgetDecision::query()->where('voucher_id', $voucher->id)->orderBy('id')->get(),
+            'canDecideBudget' => $open !== [] && $user !== null && $user->canOnScreen('vouchers', ScreenAction::Approve) && $control->mayDecide($user),
         ];
     }
 

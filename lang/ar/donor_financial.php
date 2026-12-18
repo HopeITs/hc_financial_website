@@ -62,6 +62,8 @@ return [
         'closing' => 'الرصيد آخر الفترة',
         'receipts' => 'دفعات المانح خلال الفترة',
         'rate' => 'سعر الصرف الفعلي لدفعات الفترة: :rate دولار لكل :currency',
+        'eur' => 'اليورو المُرسل',
+        'eur_rate' => 'سعر اليورو',
     ],
     'info' => [
         'item' => 'البند',
@@ -107,6 +109,7 @@ return [
     'no_projects_hint' => 'تظهر هنا مشاريع المانحين التي تتابعها.',
     'no_lines' => 'لا بنود موازنة لهذا المشروع.',
     'no_expenses' => 'لا مصاريف خلال هذه الفترة.',
+    'ended' => 'انتهت فترة التمويل: قد لا يقبل المانح المصاريف بعد تاريخ انتهائها.',
     'no_receipts' => 'لا دفعات من المانح خلال هذه الفترة.',
 
     // The monthly financial report on the finance form (2026-11-28): budget against actual in dollars.

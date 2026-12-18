@@ -57,20 +57,19 @@ it('drafts a payroll split on salaries, restores the rows as text, and forgets i
     $ann = fdBUser();
 
     Livewire::actingAs($ann)->test(Salaries::class)
-        ->set('tab', 'splits')->set('employeeId', '7')->set('employeeName', 'Rami')
+        ->set('employeeId', '7')->set('employeeName', 'Rami')
         ->set('splitRows', [['budget_line' => 'F2F|Staff', 'percent' => '100']])
         ->call('saveDraft')
         ->assertDispatched('form-clean');
 
-    expect(json_decode(fdBDraft($ann->getKey(), 'salaries')->payload, true))->toMatchArray(['tab' => 'splits', 'employeeId' => '7']);
+    expect(json_decode(fdBDraft($ann->getKey(), 'salaries')->payload, true))->toMatchArray(['employeeId' => '7']);
 
     $page = Livewire::actingAs($ann)->test(Salaries::class)
         ->assertSeeHtml('data-test="draft-offer"')
         ->assertSet('employeeId', '')
         ->call('restoreDraft')
-        ->assertSet('tab', 'splits')->assertSet('employeeId', '7')->assertSet('employeeName', 'Rami')
-        ->assertSet('splitRows', [['budget_line' => 'F2F|Staff', 'percent' => '100']])
-        ->assertSet('lines', [['budget_line' => '', 'amount' => '', 'percent' => '']]);
+        ->assertSet('employeeId', '7')->assertSet('employeeName', 'Rami')
+        ->assertSet('splitRows', [['budget_line' => 'F2F|Staff', 'percent' => '100']]);
 
     $page->call('saveSplit')->assertSet('failures', []);
 
@@ -87,8 +86,7 @@ it('gives restored salary rows exactly their own fields', function () {
 
     $page = Livewire::actingAs($ann)->test(Salaries::class)->call('restoreDraft');
 
-    expect($page->get('splitRows'))->toBe([['budget_line' => 'F2F|Staff', 'percent' => '40']])
-        ->and($page->get('lines'))->toBe([['budget_line' => '', 'amount' => '', 'percent' => '']]);
+    expect($page->get('splitRows'))->toBe([['budget_line' => 'F2F|Staff', 'percent' => '40']]);
 });
 
 it('drafts an instalment on micro loans, restores it, and forgets it once the instalment is received', function () {

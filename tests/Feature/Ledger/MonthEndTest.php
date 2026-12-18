@@ -3,6 +3,7 @@
 use App\Enums\FundSource;
 use App\Enums\RoleId;
 use App\Livewire\MonthEndScreen;
+use App\Models\CashCount;
 use App\Models\GlProject;
 use App\Models\MonthClose;
 use App\Models\User;
@@ -11,6 +12,7 @@ use App\Services\Ledger\LineDraft;
 use App\Services\Ledger\MonthEnd;
 use App\Services\Ledger\MonthEndException;
 use App\Services\Ledger\PostVoucher;
+use Carbon\CarbonImmutable;
 use Database\Seeders\ChartOfAccountsSeeder;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -69,6 +71,43 @@ it('needs a written explanation for a difference', function () {
     monthEnd()->saveCount('2026-03', '1111', '95.50', 'Receipt not yet entered', 9);
 
     expect(monthEnd()->blockers('2026-03'))->toBe([]);
+});
+
+it('takes a safe\'s last daily count of the month without typing it again', function () {
+    (require database_path('migrations/2026_11_20_100000_create_gl_cash_counts_and_revaluations_tables.php'))->up();
+    CashCount::query()->create(['day' => '2026-03-20', 'account_code' => '1111', 'book' => 100, 'counted' => 90, 'difference' => -10, 'explanation' => 'Old count', 'counted_by' => 9]);
+    CashCount::query()->create(['day' => '2026-03-31', 'account_code' => '1111', 'book' => 100, 'counted' => 100, 'difference' => 0, 'counted_by' => 9]);
+
+    $row = collect(monthEnd()->rows('2026-03'))->firstWhere('code', '1111');
+
+    expect($row['source'])->toBe('daily')
+        ->and($row['counted_on'])->toBe('2026-03-31')
+        ->and($row['counted'])->toBe('100.00')
+        ->and($row['settled'])->toBeTrue()
+        ->and(monthEnd()->blockers('2026-03'))->toBe([]);
+
+    monthEnd()->saveCount('2026-03', '1111', '98', 'Counted again', 9);
+
+    expect(collect(monthEnd()->rows('2026-03'))->firstWhere('code', '1111'))->toMatchArray(['source' => 'month', 'counted' => '98.00', 'counted_on' => null]);
+});
+
+it('leaves out a daily count the account moved after', function () {
+    (require database_path('migrations/2026_11_20_100000_create_gl_cash_counts_and_revaluations_tables.php'))->up();
+    ledgerApprovedVoucher(['date' => CarbonImmutable::parse('2026-03-25')], [
+        new LineDraft('1111', 'USD', debit: 5, projectCode: 'F2F', fundSource: FundSource::DonorGrant),
+        new LineDraft('4001', 'USD', credit: 5, projectCode: 'F2F'),
+    ]);
+    CashCount::query()->create(['day' => '2026-03-20', 'account_code' => '1111', 'book' => 100, 'counted' => 100, 'difference' => 0, 'counted_by' => 9]);
+
+    expect(collect(monthEnd()->rows('2026-03'))->firstWhere('code', '1111'))->toMatchArray(['ledger' => '105.00', 'source' => null, 'counted' => null]);
+});
+
+it('does not close a month while a voucher dated in it waits for approval', function () {
+    monthEnd()->saveCount('2026-03', '1111', '100', '', 9);
+    app(PostVoucher::class)->post(ledgerReceipt());
+
+    expect(monthEnd()->blockers('2026-03'))->toHaveCount(1)
+        ->and(fn () => monthEnd()->close('2026-03', 9))->toThrow(MonthEndException::class);
 });
 
 it('reopens a month only with a reason, and logs it', function () {

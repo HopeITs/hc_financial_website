@@ -5,6 +5,7 @@ return [
     'tabs' => [
         'payrolls' => 'Monthly payrolls',
         'staff' => 'Staff and contracts',
+        'splits' => 'Salary split',
     ],
     'choose' => 'Choose…',
     'yes' => 'Yes',

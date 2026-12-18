@@ -274,6 +274,11 @@
         @endif
 
         <livewire:contract-budget :contract-id="$contract->id" :key="'budget-'.$contract->id.'-'.md5($contract->projects->pluck('amount', 'project_code')->toJson())" />
+
+        @if ($hasBudgetVersions)
+            {{-- The budget's versions: the original and each revision, approved by the Financial Manager (2026-12-16). --}}
+            <livewire:budget-versions-panel :contract-id="$contract->id" :key="'versions-'.$contract->id" />
+        @endif
     @endif
 
     @if ($tab === 'changes')

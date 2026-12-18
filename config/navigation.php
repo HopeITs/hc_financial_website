@@ -25,22 +25,23 @@ return [
      * keeps its group for its page's title and tab, without a line in the menu.
      */
     'groups' => [
-        // The day's work: requests, purchases, advances, recurring payments and project revenues. Their page and the
-        // approvals waiting for the person are reached from the home page and the top bar.
-        'operations' => ['inbox', 'operations', 'requests', 'purchases', 'advance', 'recurring', 'revenues'],
-        // The staff and their pay: the register of staff and contracts is the payroll's second tab.
+        // The day's work: requests, purchases, advances, recurring payments, project revenues, and the warehouses and
+        // fixed assets. Their page and the approvals waiting for the person are reached from the home page and the
+        // top bar. Each screen's address is under its group (finance clean-up of 2026-12-18; see `moved`).
+        'operations' => ['inbox', 'operations', 'requests', 'purchases', 'advance', 'recurring', 'revenues', 'assets'],
+        // The staff and their pay: the register of staff and contracts and the salary split are the payroll's tabs.
         'people' => ['payroll', 'salaries'],
         // The treasury's daily and monthly work; "My till" first, the cashier's day in one page.
         'treasury' => ['mytill', 'treasury', 'tills', 'transfers', 'alloc', 'monthend'],
         'funding' => ['donors', 'contracts', 'rdonor'],
         // Micro projects in one place; their own page is reached from its files.
         'micro' => ['microhome', 'microfiles', 'payments', 'loanfunds', 'loans'],
-        // The accounting: the vouchers, the manual entry and Excel, the chart of accounts, the opening balances and
-        // the warehouses and fixed assets. The payment and receipt vouchers are made by the operations (hidden).
-        'entries' => ['vouchers', 'journal', 'multi', 'chart', 'opening', 'assets', 'approval', 'single', 'receipt'],
+        // The accounting: the vouchers, the manual entry and Excel, the chart of accounts and the opening balances. The
+        // payment and receipt vouchers are made by the operations (hidden).
+        'entries' => ['vouchers', 'journal', 'multi', 'chart', 'opening', 'approval', 'single', 'receipt'],
         // The reports, in the parts of `sections` below; "All reports" is a link at their end.
-        'reports' => ['reports', 'tb', 'statements', 'statement', 'rbalances', 'rdonorfin', 'rexp', 'rrev', 'recon', 'uncomp', 'xreserve', 'advances', 'rfixed', 'rattach', 'rcash', 'mapprovals'],
-        'settings' => ['users', 'projects', 'currency', 'cities', 'programs', 'auditlog', 'employees', 'log'],
+        'reports' => ['reports', 'tb', 'statements', 'statement', 'rbalances', 'rdonorfin', 'rexp', 'rrev', 'recon', 'uncomp', 'xreserve', 'advances', 'rfixed', 'rattach'],
+        'settings' => ['users', 'projects', 'currency', 'cities', 'programs', 'auditlog'],
     ],
 
     /* The icon of each group in the side menu (and of its line when the menu is folded to a rail). */
@@ -72,7 +73,7 @@ return [
         'revenues' => 'operations/revenues',
         'assets' => 'operations/assets',
         'reports' => 'reports',
-        'payroll' => 'operations/payroll',
+        'payroll' => 'people/payroll',
 
         'donors' => 'funding/donors',
         'contracts' => 'funding/agreements',
@@ -81,31 +82,30 @@ return [
         'single' => 'entries/payment',
         'receipt' => 'entries/receipt',
         'journal' => 'entries/journal',
-        'advance' => 'entries/advances',
+        'advance' => 'operations/advances',
         'multi' => 'entries/multi',
-        'microhome' => 'micro-projects',
-        'microfiles' => 'entries/micro-files',
-        'payments' => 'entries/micro-loans',
-        'loanfunds' => 'entries/instalment-funds',
+        'microhome' => 'micro',
+        'microfiles' => 'micro/files',
+        'payments' => 'micro/loans',
+        'loanfunds' => 'micro/instalment-funds',
         'vouchers' => 'entries/vouchers',
         'approval' => 'entries/approval',
-        'requests' => 'entries/requests',
-        'purchases' => 'entries/purchases',
-        'salaries' => 'entries/salaries',
+        'requests' => 'operations/requests',
+        'purchases' => 'operations/purchases',
+        'salaries' => 'people/salary-split',
 
         'mytill' => 'treasury/my-till',
         'tills' => 'treasury/daily-count',
         'monthend' => 'treasury/month-end',
-        'opening' => 'treasury/opening-balances',
+        'opening' => 'entries/opening-balances',
         'treasury' => 'treasury/position',
         'alloc' => 'treasury/exchange-rates',
         'transfers' => 'treasury/transfers',
-        'currency' => 'treasury/currencies',
+        'currency' => 'settings/currencies',
 
         'rbalances' => 'reports/balances',
         'rexp' => 'reports/expenses',
         'rdonorfin' => 'reports/donor-financial',
-        'rcash' => 'reports/cash-balances',
         'rrev' => 'reports/revenue',
         'rfixed' => 'reports/fixed-assets',
         'rattach' => 'reports/attachments',
@@ -113,37 +113,55 @@ return [
         'statement' => 'reports/account-statement',
         'statements' => 'reports/financial-statements',
         'recon' => 'reports/hawala-reconciliation',
-        'mapprovals' => 'reports/monthly-approvals',
         'uncomp' => 'reports/uncompensated-cash',
         'xreserve' => 'reports/exchange-difference-reserve',
         'advances' => 'reports/open-advances',
-        'loans' => 'reports/loan-collection',
+        'loans' => 'micro/loan-collection',
 
         'chart' => 'chart',
         'users' => 'settings/users',
         'cities' => 'settings/cities',
         'programs' => 'settings/programs',
         'projects' => 'settings/projects',
-        'employees' => 'settings/employees',
-        'log' => 'settings/log',
         'auditlog' => 'settings/audit-log',
     ],
 
     /*
      * Screens that keep their address and permission but are not in the menu (finance decisions of 2026-11-24/25):
      * the payment and receipt vouchers, made by the operations and the manual entry; the vouchers waiting for approval,
-     * a tab of the vouchers; the salary split, a tab of the payroll; and screens another one covers: the old staff list
-     * and log (the payroll's staff, the audit log), the cash balances (the liquidity position), the open advances (the
-     * advances screen) and the old program's monthly approvals. The open advances came back on 2026-11-26 (role review):
-     * the project manager follows their projects' advances there.
+     * a tab of the vouchers. The old staff list, the old log, the cash balances and the monthly approvals were removed
+     * with the clean-up of 2026-12-18 (the payroll's staff, the audit log and the liquidity position cover them), and the
+     * old approval screen leads to "Waiting for my approval". The salary split is the payroll's third tab (its own
+     * address leads there); its slug stays the permission to set the splits. The old donor report leads to the donor's financial reports.
      */
-    'hidden' => ['inbox', 'operations', 'microhome', 'reports', 'single', 'receipt', 'approval', 'employees', 'log', 'rcash', 'mapprovals'],
+    'hidden' => ['inbox', 'operations', 'microhome', 'reports', 'single', 'receipt', 'approval', 'salaries', 'rdonor'],
 
     /*
-     * Hidden screens another one fully covers (2026-11-26): they leave the users' permission list, so nobody is given
-     * them any more. The payment and receipt vouchers, the approval and the salary split stay there: they still decide
-     * who pays, receives, approves and splits salaries.
+     * Hidden screens another one fully covers: they leave the users' permission list, so nobody is given them any
+     * more. None since the clean-up of 2026-12-18, which removed them. The payment and receipt vouchers and the
+     * approval stay in the list: they still decide who pays, receives and approves.
      */
-    'retired' => ['employees', 'log', 'rcash', 'mapprovals'],
+    'retired' => [],
+
+
+    /*
+     * Addresses that moved when each screen's address was put under its menu group (finance clean-up of
+     * 2026-12-18): the old address => the screen. They lead to the screen's address, with their query, so bookmarks,
+     * the page tabs a browser kept and links in old messages still open.
+     */
+    'moved' => [
+        'entries/requests' => 'requests',
+        'entries/purchases' => 'purchases',
+        'entries/advances' => 'advance',
+        'operations/payroll' => 'payroll',
+        'entries/salaries' => 'salaries',
+        'micro-projects' => 'microhome',
+        'entries/micro-files' => 'microfiles',
+        'entries/micro-loans' => 'payments',
+        'entries/instalment-funds' => 'loanfunds',
+        'reports/loan-collection' => 'loans',
+        'treasury/opening-balances' => 'opening',
+        'treasury/currencies' => 'currency',
+    ],
 
 ];

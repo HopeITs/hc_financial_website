@@ -14,9 +14,9 @@ use App\Models\MicroQuote;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Models\WebUserRole;
+use App\Services\Entries\Advances;
 use App\Services\Home\WaitingWork;
 use App\Services\Ledger\LineDraft;
-use App\Services\Ledger\NetAssets;
 use App\Services\Ledger\VoucherApprovals;
 use App\Services\Loans\LoanException;
 use App\Services\Loans\MicroFiles;
@@ -212,6 +212,30 @@ it('buys through an advance, takes back what is left, and opens the loan when th
         ->and($file->fresh()->owed())->toBe('450.00');
 });
 
+it('lists a file\'s advance with every open advance, apart from the staff\'s, and settles it on its file only', function () {
+    $purchases = app(MicroPurchases::class);
+    $file = mfApproved($this->accountant, $this->program, $this->manager);
+    $advance = $purchases->giveAdvance($this->accountant, $file, ['date' => '2026-05-11', 'cash_account' => '1111', 'amount' => '800', 'person' => 'Rami']);
+    $purchases->invoiceFromAdvance($this->accountant, $file, $advance->id, ['date' => '2026-05-12', 'amount' => '300', 'merchant' => 'Al Nour', 'number' => 'N-7', 'description_ar' => 'طاولة']);
+    // A staff advance to the same person on the same project stays its own row.
+    ledgerApprovedVoucher(['type' => VoucherType::Payment], [
+        new LineDraft('1201', 'USD', debit: 50, projectCode: 'F2F', fundSource: FundSource::DonorGrant, contact: 'Rami'),
+        new LineDraft('1111', 'USD', credit: 50, projectCode: 'F2F', fundSource: FundSource::DonorGrant),
+    ]);
+
+    $open = collect(app(Advances::class)->open())->keyBy('key');
+    $onFile = $open['micro:'.$advance->id];
+
+    expect($open)->toHaveCount(2)
+        ->and($onFile)->toMatchArray(['person' => 'Rami', 'project' => 'F2F', 'advanced' => '800.00', 'settled' => '300.00', 'open' => '500.00', 'file' => $file->id, 'file_label' => 'Huda Saleh'])
+        ->and($open->firstWhere('file', null))->toMatchArray(['person' => 'Rami', 'open' => '50.00'])
+        ->and(app(Advances::class)->preview('micro:'.$advance->id, '2026-05-20', [], true, '1111', '', '')['problems'])->toBe([__('advances.settle_on_file', ['file' => 'Huda Saleh'])]);
+
+    $purchases->returnAdvance($this->accountant, $file, $advance->id, ['date' => '2026-05-13', 'amount' => '500']);
+
+    expect(collect(app(Advances::class)->open())->pluck('key')->all())->not->toContain('micro:'.$advance->id);
+});
+
 it('opens the purchases again when the grant voucher of the closing is rejected', function () {
     $purchases = app(MicroPurchases::class);
     $file = mfApproved($this->accountant, $this->program, $this->manager);
@@ -253,11 +277,11 @@ it('creates a file from the screen, lets only the next approver approve, and pri
         ->call('approve')->assertSet('problems', []);
 
     $this->withoutVite();
-    $this->actingAs($this->accountant)->get(route('entries.micro-files.print', ['file' => $file->id, 'form' => 'order']))
+    $this->actingAs($this->accountant)->get(route('micro.files.print', ['file' => $file->id, 'form' => 'order']))
         ->assertOk()->assertSee('طلب صرف')->assertSee('Samir');
-    $this->actingAs($this->accountant)->get(route('entries.micro-files.print', ['file' => $file->id, 'form' => 'bond']))
+    $this->actingAs($this->accountant)->get(route('micro.files.print', ['file' => $file->id, 'form' => 'bond']))
         ->assertOk()->assertSee('فقط ألفان دولار أمريكي لا غير');
-    $this->actingAs(mfUser(RoleId::Cashier, 'Carl'))->get(route('entries.micro-files.print', ['file' => $file->id, 'form' => 'order']))->assertForbidden();
+    $this->actingAs(mfUser(RoleId::Cashier, 'Carl'))->get(route('micro.files.print', ['file' => $file->id, 'form' => 'order']))->assertForbidden();
 });
 
 it('prints the delivery protocol on the organisation\'s form, with the donor\'s logo, the total in words and each invoice', function () {
@@ -270,7 +294,7 @@ it('prints the delivery protocol on the organisation\'s form, with the donor\'s 
     app(MicroPurchases::class)->payInvoice($this->accountant, $file, ['date' => '2026-05-10', 'cash_account' => '1111', 'amount' => '400', 'merchant' => 'Abu Sami', 'number' => '1450', 'description_ar' => 'مولدة 9000 واط', 'description_en' => '9000-watt generator']);
 
     $this->withoutVite();
-    $this->actingAs($this->accountant)->get(route('entries.micro-files.print', ['file' => $file->id, 'form' => 'protocol']))
+    $this->actingAs($this->accountant)->get(route('micro.files.print', ['file' => $file->id, 'form' => 'protocol']))
         ->assertOk()
         ->assertSee('data-test="delivery-protocol"', false)
         ->assertSee($donor->logoUrl(), false)

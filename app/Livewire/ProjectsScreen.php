@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Projects\ProjectRemoval;
 use App\Services\Projects\ProjectRemovalException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -46,6 +47,8 @@ class ProjectsScreen extends Component
         $this->guard(ScreenAction::Delete);
         $this->removing = GlProject::query()->findOrFail($code)->code;
         $this->clearFeedback();
+        // The preview is at the top of the page: brought into view, not left above a long list (2026-12-11).
+        $this->js("requestAnimationFrame(() => document.querySelector('[data-test=delete-preview]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }))");
     }
 
     public function cancelDelete(): void
@@ -62,6 +65,12 @@ class ProjectsScreen extends Component
             $removal->delete($project, $this->user());
         } catch (ProjectRemovalException $kept) {
             $this->problems = [__('projects_admin.cannot_delete', ['project' => $project->code])];
+
+            return;
+        } catch (QueryException $refused) {
+            // Something else still points at the project: nothing was deleted (one transaction). Said, not a silent failure.
+            report($refused);
+            $this->problems = [__('projects_admin.delete_failed', ['project' => $project->code])];
 
             return;
         }

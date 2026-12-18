@@ -3,14 +3,16 @@
 namespace App\Services\Assistant\Tools;
 
 use App\Models\User;
-use App\Services\Ledger\TreasuryPosition;
+use App\Services\Treasury\CashBook;
+use Carbon\CarbonImmutable;
 
 /**
- * Where the money is, city by city, as the treasury screen shows it.
+ * Where the money is, as the liquidity position shows it (CashBook, the one source of the cash balances since the
+ * finance clean-up of 2026-12-18, so the assistant and the screens give the same figures).
  */
 class TreasuryTool extends Tool
 {
-    public function __construct(private readonly TreasuryPosition $treasury) {}
+    public function __construct(private readonly CashBook $book) {}
 
     public function name(): string
     {
@@ -25,7 +27,7 @@ class TreasuryTool extends Tool
     public function definition(): array
     {
         return [
-            'description' => 'The treasury position from approved vouchers, as at a day or now: for each city the dollars and pounds held by its general accounts, the pounds\' book value in USD and average rate, the pounds bought, the cash in transit, the exchange reserve, and each cash account (safe) with its balance in its own currency and in USD; plus the cash with no city (banks, transfer company) and the totals.',
+            'description' => 'The liquidity position at the end of a day or today, as the liquidity screen shows it: the banks, the transfer company and each city\'s safes and tills, each cash account with its balance in its own currency (orig), in book dollars (usd), at today\'s value in dollars (value; null when the currency has no rate) and the part still pending approval (pending); each group\'s value, the totals in book dollars and at today\'s value, and the currencies missing a rate.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -37,16 +39,10 @@ class TreasuryTool extends Tool
 
     public function run(User $user, array $input, string $conversationId): array
     {
-        $report = $this->treasury->at($this->day($input, 'as_at'));
+        $day = $this->day($input, 'as_at');
 
-        /** @var array<string, mixed> $position */
-        $position = json_decode((string) json_encode($report), true);
-
-        return $position + [
-            'basis' => 'approved vouchers only',
-            'total_usd_held' => $report->totalUsdHeld(),
-            'total_syp_held' => $report->totalSypHeld(),
-            'total_in_transit_usd' => $report->totalInTransitUsd(),
+        return $this->book->position($day !== null ? CarbonImmutable::parse($day) : CarbonImmutable::today()) + [
+            'basis' => 'approved and pending vouchers, the pending part shown apart',
         ];
     }
 }

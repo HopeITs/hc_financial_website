@@ -3,15 +3,14 @@
 use App\Enums\FundSource;
 use App\Enums\RoleId;
 use App\Enums\VoucherType;
-use App\Livewire\DonorReportScreen;
+use App\Models\GlProject;
 use App\Models\User;
-use App\Services\Ledger\DonorReport;
+use App\Services\Ledger\DonorFinancialReports;
 use App\Services\Ledger\LineDraft;
 use App\Support\Navigation;
 use Carbon\CarbonImmutable;
 use Database\Seeders\ChartOfAccountsSeeder;
 use Illuminate\Support\Facades\DB;
-use Livewire\Livewire;
 
 beforeEach(function () {
     createFinanceSchema();
@@ -46,47 +45,50 @@ beforeEach(function () {
     ]);
 });
 
-it('sets each budget line against its spending in its own currency, with the dollars beside it', function () {
-    $report = app(DonorReport::class)->of('F2F');
+/*
+ * The old donor report's figures, read from the one donor report left (finance clean-up of 2026-12-18): the donor's
+ * financial reports over the whole funding period give the same numbers.
+ */
+function dfWhole(): array
+{
+    return [GlProject::query()->findOrFail('F2F'), CarbonImmutable::parse('2026-01-01'), CarbonImmutable::parse('2026-12-31')];
+}
 
-    expect(collect($report['lines'])->map(fn ($line) => [$line['key'], $line['currency'], $line['budget'], $line['actual'], $line['remaining'], $line['percent'], $line['usd']])->all())
+it('sets each budget line against its spending in its own currency, with the dollars beside it', function () {
+    $report = app(DonorFinancialReports::class)->budgetVsActual(...dfWhole());
+
+    expect(collect($report['lines'])->map(fn ($line) => [$line['key'], $line['currency'], $line['budget'], $line['to_date'], $line['remaining'], $line['percent'], $line['period_usd']])->all())
         ->toBe([
             ['F2F|Bank charges', 'EUR', '1000.00', '200.00', '800.00', '20.0', '230.00'],
             ['F2F|Training', 'USD', '400.00', '100.00', '300.00', '25.0', '100.00'],
         ])
-        ->and($report['totals'])->toBe([
-            'EUR' => ['budget' => '1000.00', 'actual' => '200.00', 'remaining' => '800.00', 'percent' => '20.0'],
-            'USD' => ['budget' => '400.00', 'actual' => '100.00', 'remaining' => '300.00', 'percent' => '25.0'],
-        ])
-        ->and($report['spent_usd'])->toBe('330.00');
+        ->and($report['totals']['EUR'])->toMatchArray(['budget' => '1000.00', 'to_date' => '200.00', 'remaining' => '800.00', 'percent' => '20.0'])
+        ->and($report['totals']['USD'])->toMatchArray(['budget' => '400.00', 'to_date' => '100.00', 'remaining' => '300.00', 'percent' => '25.0'])
+        ->and($report['period_usd'])->toBe('330.00');
 });
 
-it('shows what the donor sent in its currency, the real rate, and what is not spent yet', function () {
-    $report = app(DonorReport::class)->of('F2F');
+it('shows what the donor sent in its currency with the euros sent, the real rate, and what is not spent yet', function () {
+    $funds = app(DonorFinancialReports::class)->funds(...dfWhole());
 
-    expect($report['receipts'])->toHaveCount(1)
-        ->and($report['receipts'][0])->toMatchArray(['voucher' => 'CRV-2026-0001', 'description' => 'First tranche', 'donor' => '1000.00', 'usd' => '1150.00', 'eur' => '1000.00'])
-        ->and($report['received'])->toBe(['donor' => '1000.00', 'usd' => '1150.00'])
-        ->and($report['rate'])->toBe('1.150000')
-        ->and($report['balance'])->toBe(['donor' => '713.04', 'usd' => '820.00'])
-        ->and($report['after_end'])->toBeFalse()
-        ->and(app(DonorReport::class)->of('NOPE'))->toBeNull();
+    expect($funds['receipts'])->toHaveCount(1)
+        ->and($funds['receipts'][0])->toMatchArray(['voucher' => 'CRV-2026-0001', 'description' => 'First tranche', 'donor' => '1000.00', 'usd' => '1150.00', 'eur' => '1000.00', 'eur_rate' => '1.150000'])
+        ->and($funds['received'])->toBe(['donor' => '1000.00', 'usd' => '1150.00'])
+        ->and($funds['rate'])->toBe('1.150000')
+        ->and($funds['closing'])->toBe(['donor' => '713.04', 'usd' => '820.00']);
 });
 
-it('opens on the reports menu, and exports the report as XLSX and PDF', function () {
+it('leads the old donor report to the donor\'s financial reports on the same project', function () {
     $accountant = User::query()->findOrFail(createFinanceUser('Ann', 'secret pass', RoleId::Accountant->name, RoleId::Accountant->value));
 
     $this->actingAs($accountant)->get(route(Navigation::routeName('rdonor'), ['project' => 'F2F']))
-        ->assertOk()->assertSeeHtml('data-test="donor-lines"')->assertSee('Bank charges')->assertSee('1,150.00');
-
-    Livewire::actingAs($accountant)->test(DonorReportScreen::class)
-        ->assertSet('project', 'F2F')
-        ->call('export', 'xlsx')->assertFileDownloaded('donor-report-F2F.xlsx')
-        ->call('export', 'pdf')->assertFileDownloaded('donor-report-F2F.pdf');
+        ->assertRedirect(route(Navigation::routeName('rdonorfin'), ['project' => 'F2F']));
 });
 
 it('says when the funding period has ended', function () {
+    DB::table('gl_projects')->where('code', 'F2F')->update(['end_date' => '2099-12-31']);
+    expect(app(DonorFinancialReports::class)->info(...dfWhole())['ended'])->toBeFalse();
+
     DB::table('gl_projects')->where('code', 'F2F')->update(['end_date' => '2026-01-31']);
 
-    expect(app(DonorReport::class)->of('F2F')['after_end'])->toBeTrue();
+    expect(app(DonorFinancialReports::class)->info(...dfWhole())['ended'])->toBeTrue();
 });

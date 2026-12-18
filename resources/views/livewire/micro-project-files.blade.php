@@ -74,7 +74,7 @@
                         <span class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('micro.print') }}:</span>
                         @foreach ($forms as $printForm)
                             @if ($printForm !== 'card' || $current->stage === \App\Models\MicroLoan::ACTIVE)
-                                <a href="{{ route('entries.micro-files.print', ['file' => $current->id, 'form' => $printForm]) }}" target="_blank" rel="noopener" class="text-sm underline" data-test="print-{{ $printForm }}">{{ __('micro.forms.'.$printForm) }}</a>
+                                <a href="{{ route('micro.files.print', ['file' => $current->id, 'form' => $printForm]) }}" target="_blank" rel="noopener" class="text-sm underline" data-test="print-{{ $printForm }}">{{ __('micro.forms.'.$printForm) }}</a>
                             @endif
                         @endforeach
                     @endif
@@ -212,7 +212,7 @@
                                             <td class="fin-num"><x-money :amount="$quote->amount" :currency="$quote->currency" /></td>
                                             <td>
                                                 @if ($quote->stored_path)
-                                                    <a href="{{ route('entries.micro-files.document', ['kind' => 'quote', 'id' => $quote->id]) }}" class="underline">{{ $quote->original_name }}</a>
+                                                    <a href="{{ route('micro.files.document', ['kind' => 'quote', 'id' => $quote->id]) }}" class="underline">{{ $quote->original_name }}</a>
                                                 @else
                                                     —
                                                 @endif
@@ -334,7 +334,7 @@
                                                 <td>
                                                     {{ $purchase->description_ar ?? '' }}
                                                     @if ($purchase->stored_path)
-                                                        · <a href="{{ route('entries.micro-files.document', ['kind' => 'invoice', 'id' => $purchase->id]) }}" class="underline">{{ __('micro.scan') }}</a>
+                                                        · <a href="{{ route('micro.files.document', ['kind' => 'invoice', 'id' => $purchase->id]) }}" class="underline">{{ __('micro.scan') }}</a>
                                                     @endif
                                                 </td>
                                                 <td class="fin-num"><x-money :amount="$purchase->amount" :currency="$purchase->currency" /></td>

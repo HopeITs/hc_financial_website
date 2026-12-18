@@ -3,24 +3,28 @@
 namespace App\Services\Ledger;
 
 use App\Enums\VoucherStatus;
+use App\Models\CashCount;
 use App\Models\GlAccount;
 use App\Models\MonthClose;
 use App\Models\MonthCloseLog;
 use App\Models\MonthCount;
+use App\Models\Voucher;
 use App\Models\VoucherLine;
 use App\Services\Ledger\Rules\MonthClosesOnlyWhenClearingIsZero;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 
 /**
  * Month-end close (F-09). Each cash account (a safe, the transfer company 1161, a bank 1171/1172; the cash in transit is
  * left to rule 12) is counted or read from its statement, and the count is set against the ledger balance at the end of the
- * month: approved vouchers only, in the account's own currency. A month closes only when every account that holds money
- * or was counted has a count whose difference is zero or has a written explanation, and rule 12 holds (the in-transit
- * accounts and 2901 are zero). Closing writes `gl_month_closes`, which rule 8 reads to refuse any voucher dated in the
+ * month: approved vouchers only, in the account's own currency. A safe's last daily count of the month counts here
+ * without typing it again. A month closes only when every account that holds money or was counted has a count whose
+ * difference is zero or has a written explanation, no voucher dated in it waits for approval, and rule 12 holds (the
+ * in-transit accounts and 2901 are zero). Closing writes `gl_month_closes`, which rule 8 reads to refuse any voucher dated in the
  * month; reopening is logged with a reason.
  */
 class MonthEnd
@@ -42,21 +46,28 @@ class MonthEnd
     /**
      * One row per cash account that holds money or was counted, at the end of the month.
      *
+     * The count is the one typed here (a bank or transfer company statement, or a safe counted again) or, when none is,
+     * the account's last daily count of the month (finance clean-up of 2026-12-18: a safe is no longer counted twice),
+     * as long as nothing moved on the account after that day in the month. `source` says which: 'month', 'daily' (with
+     * `counted_on`), or null when there is no count.
+     *
      * @param  string  $month  YYYY-MM
      * @param  string  $city  a city, NO_CITY, or '' for all
-     * @return list<array{code: string, name_en: string, name_ar: string, city: string|null, currency: string, ledger: numeric-string, counted: numeric-string|null, difference: numeric-string|null, explanation: string|null, settled: bool}>
+     * @return list<array{code: string, name_en: string, name_ar: string, city: string|null, currency: string, ledger: numeric-string, counted: numeric-string|null, difference: numeric-string|null, explanation: string|null, settled: bool, source: string|null, counted_on: string|null}>
      */
     public function rows(string $month, string $city = ''): array
     {
         $ledger = $this->ledgerBalances($month);
         $counts = MonthCount::query()->where('month', $month)->get()->keyBy('account_code');
+        $daily = $this->dailyCounts($month);
         $rows = [];
 
         foreach ($this->accounts() as $account) {
             $balance = $ledger[$account->code] ?? Money::zero();
             $count = $counts->get($account->code);
+            $day = $count === null ? ($daily[$account->code] ?? null) : null;
 
-            if ($count === null && bccomp($balance, '0', 2) === 0) {
+            if ($count === null && $day === null && bccomp($balance, '0', 2) === 0) {
                 continue;
             }
 
@@ -64,9 +75,10 @@ class MonthEnd
                 continue;
             }
 
-            $counted = $count !== null ? Money::normalize($count->counted) : null;
+            $source = $count ?? $day;
+            $counted = $source !== null ? Money::normalize((string) $source->counted) : null;
             $difference = $counted !== null ? bcsub($counted, $balance, 2) : null;
-            $explanation = $count !== null && trim((string) $count->explanation) !== '' ? trim((string) $count->explanation) : null;
+            $explanation = $source !== null && trim((string) $source->explanation) !== '' ? trim((string) $source->explanation) : null;
 
             $rows[] = [
                 'code' => $account->code,
@@ -79,10 +91,49 @@ class MonthEnd
                 'difference' => $difference,
                 'explanation' => $explanation,
                 'settled' => $difference !== null && (bccomp($difference, '0', 2) === 0 || $explanation !== null),
+                'source' => $count !== null ? 'month' : ($day !== null ? 'daily' : null),
+                'counted_on' => $day?->day?->toDateString(),
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * Each account's last daily count in the month, kept only when no voucher that stands moved the account after
+     * that day and up to the month's end: then what was counted is still what the account holds.
+     *
+     * @return array<string, CashCount>
+     */
+    private function dailyCounts(string $month): array
+    {
+        if (! Schema::hasTable('gl_cash_counts')) {
+            return [];
+        }
+
+        $start = CarbonImmutable::createFromFormat('!Y-m', $month)->startOfMonth()->toDateString();
+        $end = CarbonImmutable::createFromFormat('!Y-m', $month)->endOfMonth()->toDateString();
+
+        $lastMoves = VoucherLine::query()
+            ->join('gl_vouchers', 'gl_vouchers.id', '=', 'gl_voucher_lines.voucher_id')
+            ->where('gl_vouchers.status', '!=', VoucherStatus::Replaced->value)
+            ->whereNull('gl_vouchers.deleted_at')
+            ->whereBetween('gl_vouchers.date', [$start, $end])
+            ->groupBy('gl_voucher_lines.account_code')
+            ->selectRaw('gl_voucher_lines.account_code as code, max(gl_vouchers.date) as last_day')
+            ->toBase()
+            ->pluck('last_day', 'code');
+
+        $latest = [];
+        foreach (CashCount::query()->whereDate('day', '>=', $start)->whereDate('day', '<=', $end)->orderBy('day')->get() as $count) {
+            $latest[(string) $count->account_code] = $count;
+        }
+
+        return array_filter($latest, function (CashCount $count, string $code) use ($lastMoves): bool {
+            $moved = $lastMoves[$code] ?? null;
+
+            return $moved === null || substr((string) $moved, 0, 10) <= $count->day->toDateString();
+        }, ARRAY_FILTER_USE_BOTH);
     }
 
     /**
@@ -137,6 +188,15 @@ class MonthEnd
 
         foreach ($this->clearing->check($month) as $violation) {
             $problems[] = $violation->message;
+        }
+
+        // A voucher still waiting could no longer be approved once the month is closed, and the daily counts already
+        // counted the money it moved: it is decided first.
+        $pending = Voucher::query()->where('status', VoucherStatus::PendingApproval->value)
+            ->whereBetween('date', [CarbonImmutable::createFromFormat('!Y-m', $month)->startOfMonth()->toDateString(), CarbonImmutable::createFromFormat('!Y-m', $month)->endOfMonth()->toDateString()])
+            ->count();
+        if ($pending > 0) {
+            $problems[] = trans_choice('ledger.monthend.pending', $pending, ['count' => $pending]);
         }
 
         return $problems;
