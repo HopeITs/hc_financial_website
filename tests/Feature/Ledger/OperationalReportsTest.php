@@ -71,19 +71,6 @@ it('converts a dollar expense to lira at the typed rate', function () {
     expect(app(OperationalReports::class)->run('rexp', null, 'SYP', '15000')['totals']['amount'])->toBe('150000.00');
 });
 
-it('shows cash balances per account and currency up to a date', function () {
-    opFund('SZ', 500);
-    opSpend(40, '2026-03-15');
-
-    $report = app(OperationalReports::class);
-    $early = $report->run('rcash', ReportFilters::from(['to' => '2026-03-12']))['rows'];
-
-    expect($early)->toHaveCount(1)
-        ->and($early[0]['currency'])->toBe('USD')
-        ->and($early[0]['amount'])->toBe('500.00')
-        ->and($report->run('rcash')['rows'][0]['amount'])->toBe('460.00');
-});
-
 it('reports income lines as revenue', function () {
     opFund('F2F', 500);
     opFund('SZ', 70);

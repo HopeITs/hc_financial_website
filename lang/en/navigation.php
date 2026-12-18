@@ -46,7 +46,6 @@ return [
         'transfers' => 'Transfers and exchange',
         'currency' => 'Currency',
         'rexp' => 'Expenses report',
-        'rcash' => 'Cash balances',
         'rrev' => 'Revenue and expenses',
         'rbalances' => 'Project and fund balances',
         'rfixed' => 'Fixed assets',
@@ -54,7 +53,6 @@ return [
         'tb' => 'Trial balance',
         'statement' => 'Account statement',
         'statements' => 'Financial statements',
-        'mapprovals' => 'Monthly approvals',
         'rdonor' => 'Donor report',
         'rdonorfin' => 'Donor financial reports',
         'recon' => 'Hawala reconciliation',
@@ -64,7 +62,6 @@ return [
         'loans' => 'Micro loan collection',
         'donors' => 'Donors',
         'contracts' => 'Agreements',
-        'employees' => 'Employees',
         'salaries' => 'Salary split',
         'payroll' => 'Payroll',
         'users' => 'Users',
@@ -72,7 +69,6 @@ return [
         'programs' => 'Programs',
         'projects' => 'Projects',
         'auditlog' => 'Audit log',
-        'log' => 'Log',
     ],
 
     'descriptions' => [
@@ -106,7 +102,6 @@ return [
         'transfers' => 'Money moving between banks, the transfer company and the city cash, and from one currency to another',
         'currency' => 'Currencies decide which cash accounts exist',
         'rexp' => 'Budget against ledger spending per budget line',
-        'rcash' => 'Till against owners: the difference is zero by design',
         'rrev' => 'Income by donor account and exchange vouchers',
         'rbalances' => 'Projects, instalments owed by donor, instalment funds, banks, cash and transfer accounts in one page',
         'rfixed' => 'Fixed assets of 700 USD or more',
@@ -114,7 +109,6 @@ return [
         'tb' => 'Trial balance at any date',
         'statement' => 'Account statement with a running balance',
         'statements' => 'Financial statements',
-        'mapprovals' => 'Per project: the transfer company balance, what was approved, and what is held, for one month',
         'rdonorfin' => 'Per project and any period: budget vs actual, expense detail and the donor funds statement, in Excel and PDF',
         'rdonor' => 'Per project: what the donor sent and how it was spent against each budget line, ready to send',
         'recon' => 'Transfer company statement against the ledger',
@@ -124,7 +118,6 @@ return [
         'loans' => 'Late payments and arrears of micro loans',
         'donors' => 'The donor list, apart from the chart of accounts',
         'contracts' => 'Agreements with donors: their projects, instalments, reports to the donor and closing',
-        'employees' => 'Payroll people with project allocation',
         'salaries' => 'Each employee\'s split over projects and budget lines, and one-off salary allocations',
         'payroll' => 'The monthly payroll of each project, the payslips and their payment',
         'users' => 'Roles and the preparer and approver rule',
@@ -132,7 +125,6 @@ return [
         'programs' => 'The programs projects are filed under',
         'projects' => 'Every project: stop it or delete it',
         'auditlog' => 'Every change to a voucher or request, and every sign-in, with who and when',
-        'log' => 'Every create and approve is logged',
     ],
     // The side menu (finance request of 2026-12-02).
     'menu' => [
