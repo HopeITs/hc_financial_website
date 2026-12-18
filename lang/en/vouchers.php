@@ -74,6 +74,8 @@ return [
         'amend' => 'Changed',
         'edit' => 'Edited before approval',
         'delete' => 'Deleted before approval',
+        'attach' => 'File attached',
+        'detach' => 'File taken off',
     ],
     'export' => 'Export to Excel',
     'import' => 'Import from Excel',
