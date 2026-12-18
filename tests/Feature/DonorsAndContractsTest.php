@@ -137,7 +137,7 @@ it('keeps the cashier out of the donors screen', function () {
 it('shows agreements in the funding menu of the financial manager but not of the cashier', function () {
     expect(__('navigation.screens.contracts'))->toBe('Agreements')
         ->and(__('navigation.groups.funding'))->toBe('Funding')
-        ->and(Navigation::visibleGroups(dcUser(RoleId::FinancialManager, 'Fadi'))['funding'])->toBe(['donors', 'contracts', 'rdonor'])
+        ->and(Navigation::visibleGroups(dcUser(RoleId::FinancialManager, 'Fadi'))['funding'])->toBe(['donors', 'contracts'])
         ->and(collect(Navigation::visibleGroups(dcUser(RoleId::Cashier, 'Cara')))->flatten())->not->toContain('contracts');
 });
 

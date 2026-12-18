@@ -32,7 +32,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * @phpstan-type BudgetLine array{key: string, name: string, category: string, account_code: string, currency: string, budget: numeric-string, before: numeric-string, period: numeric-string, to_date: numeric-string, remaining: numeric-string, percent: numeric-string, period_usd: numeric-string, status: string, note: string}
  * @phpstan-type Expense array{date: string, voucher: string, document_type: string, document_number: string, description: string, line: string, category: string, currency: string, syp: numeric-string|null, usd: numeric-string, donor: numeric-string|null, syp_rate: numeric-string|null, donor_rate: numeric-string|null, attachments: int}
- * @phpstan-type Receipt array{date: string, voucher: string, description: string, donor: numeric-string, usd: numeric-string}
+ * @phpstan-type Receipt array{date: string, voucher: string, description: string, donor: numeric-string, usd: numeric-string, eur: numeric-string|null, eur_rate: numeric-string|null}
  */
 class DonorFinancialReports
 {
@@ -44,7 +44,7 @@ class DonorFinancialReports
      * The project's page: its budget, and what was received, spent and is left at the end of the period, in the donor's
      * currency and in dollars.
      *
-     * @return array{currency: string, budget: numeric-string, received: array{donor: numeric-string, usd: numeric-string}, spent: array{donor: numeric-string, usd: numeric-string}, balance: array{donor: numeric-string, usd: numeric-string}, percent: numeric-string, lines: int}
+     * @return array{currency: string, budget: numeric-string, received: array{donor: numeric-string, usd: numeric-string}, spent: array{donor: numeric-string, usd: numeric-string}, balance: array{donor: numeric-string, usd: numeric-string}, percent: numeric-string, lines: int, ended: bool}
      */
     public function info(GlProject $project, CarbonImmutable $from, CarbonImmutable $to): array
     {
@@ -66,6 +66,8 @@ class DonorFinancialReports
             'balance' => ['donor' => bcsub($received['donor'], $spent['donor'], 2), 'usd' => bcsub($received['usd'], $spent['usd'], 2)],
             'percent' => $this->percent($spent['donor'], $budget),
             'lines' => $lines->count(),
+            // The funding period is over: what is spent after it may not be accepted by the donor.
+            'ended' => $project->end_date !== null && now()->startOfDay()->gt($project->end_date),
         ];
     }
 
@@ -393,12 +395,21 @@ class DonorFinancialReports
             ->selectRaw('v.id as voucher, v.date, v.description, sum(l.credit_usd) - sum(l.debit_usd) as usd, sum(l.credit_donor) - sum(l.debit_donor) as donor')
             ->get();
 
-        return array_values($rows->map(function (object $row) use ($project): array {
+        // The euros sent and their rate sit on the receipt's dollar debit to the transfer company (1161), not on its
+        // income line (taken over from the old donor report, finance clean-up of 2026-12-18).
+        $euros = ! Schema::hasColumn('gl_voucher_lines', 'eur_amount') ? collect() : DB::table('gl_voucher_lines')
+            ->whereIn('voucher_id', $rows->pluck('voucher')->all())->whereNotNull('eur_amount')
+            ->groupBy('voucher_id')->selectRaw('voucher_id, sum(eur_amount) as eur, max(eur_rate) as eur_rate')->get()->keyBy('voucher_id');
+
+        return array_values($rows->map(function (object $row) use ($project, $euros): array {
             $usd = Money::normalize($row->usd);
+            $eur = $euros->get($row->voucher);
 
             return [
                 'date' => substr((string) $row->date, 0, 10), 'voucher' => (string) $row->voucher, 'description' => (string) $row->description,
                 'donor' => $project->donor_currency === Currencies::BASE ? $usd : Money::normalize($row->donor), 'usd' => $usd,
+                'eur' => $eur !== null ? Money::normalize($eur->eur) : null,
+                'eur_rate' => $eur !== null ? Money::normalize($eur->eur_rate, 6) : null,
             ];
         })->all());
     }

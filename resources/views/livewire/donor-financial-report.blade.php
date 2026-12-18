@@ -44,6 +44,9 @@
 
         {{-- 1. The project's information --}}
         @if ($info !== null)
+            @if ($info['ended'])
+                <div class="rounded-lg border border-status-warning bg-status-warning-soft px-4 py-2 text-sm text-status-warning" role="status" data-test="df-ended">{{ __('donor_financial.ended') }}</div>
+            @endif
             <x-ui.panel :title="__('donor_financial.tabs.info')" data-test="df-info">
                 <dl class="grid gap-x-6 gap-y-3 p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                     <div><dt class="type-meta text-secondary-medium dark:text-ink-muted">{{ __('donor_financial.info.name') }}</dt><dd class="font-medium">{{ $current->code }} · {{ $current->name }}</dd></div>
@@ -248,6 +251,7 @@
             @if ($funds['rate'] !== null)
                 <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('donor_financial.funds.rate', ['currency' => $funds['currency'], 'rate' => $funds['rate']]) }}</p>
             @endif
+            @php($sentInEuros = collect($funds['receipts'])->contains(fn (array $receipt): bool => $receipt['eur'] !== null))
             <x-ui.panel :title="__('donor_financial.funds.receipts')" :count="count($funds['receipts'])">
                 <x-ui.scroll-table :paginate="false">
                     <table class="fin-table">
@@ -258,6 +262,10 @@
                                 <th>{{ __('donor_financial.col.description') }}</th>
                                 <th class="fin-num">{{ $funds['currency'] }}</th>
                                 <th class="fin-num">USD</th>
+                                @if ($sentInEuros)
+                                    <th class="fin-num">{{ __('donor_financial.funds.eur') }}</th>
+                                    <th class="fin-num">{{ __('donor_financial.funds.eur_rate') }}</th>
+                                @endif
                             </tr>
                         </thead>
                         <tbody>
@@ -268,9 +276,13 @@
                                     <td>{{ $receipt['description'] }}</td>
                                     <td class="fin-num">{{ number_format((float) $receipt['donor'], 2) }}</td>
                                     <td class="fin-num">{{ number_format((float) $receipt['usd'], 2) }}</td>
+                                    @if ($sentInEuros)
+                                        <td class="fin-num" data-test="rcpt-eur">{{ $receipt['eur'] !== null ? number_format((float) $receipt['eur'], 2) : '—' }}</td>
+                                        <td class="fin-num">{{ $receipt['eur_rate'] !== null ? rtrim(rtrim($receipt['eur_rate'], '0'), '.') : '—' }}</td>
+                                    @endif
                                 </tr>
                             @empty
-                                <tr><td colspan="5" class="fin-empty">{{ __('donor_financial.no_receipts') }}</td></tr>
+                                <tr><td colspan="{{ $sentInEuros ? 7 : 5 }}" class="fin-empty">{{ __('donor_financial.no_receipts') }}</td></tr>
                             @endforelse
                         </tbody>
                     </table>
