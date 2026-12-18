@@ -76,10 +76,17 @@ it('shows each role only its screens', function (RoleId $role) {
         ->filter(fn (array $actions) => in_array('view', $actions, true))
         ->keys();
 
+    // The old approval screen, the salary split and the old donor report lead to the screen that took their place.
+    $leadElsewhere = ['approval', 'salaries', 'rdonor'];
+
     foreach ($navigation as $screen) {
         $response = $this->actingAs($user)->get(route(Navigation::routeName($screen)));
 
-        $permitted->contains($screen) ? $response->assertOk() : $response->assertForbidden();
+        if (! $permitted->contains($screen)) {
+            $response->assertForbidden();
+        } else {
+            in_array($screen, $leadElsewhere, true) ? $response->assertRedirect() : $response->assertOk();
+        }
     }
 
     $this->actingAs($user)->get('/home')->assertOk();

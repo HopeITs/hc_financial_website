@@ -66,8 +66,12 @@ it('writes nothing to the user table when signing in', function () {
 it('opens every screen of the navigation for a signed-in user', function () {
     $this->actingAs(User::query()->firstOrFail());
 
+    // The old approval screen, the salary split and the old donor report lead to the screen that took their place.
+    $leadElsewhere = ['approval', 'salaries', 'rdonor'];
+
     foreach (collect(config('navigation.groups'))->flatten() as $screen) {
-        $this->get(route(Navigation::routeName($screen)))->assertOk();
+        $response = $this->get(route(Navigation::routeName($screen)));
+        in_array($screen, $leadElsewhere, true) ? $response->assertRedirect() : $response->assertOk();
     }
 
     $this->get('/screens/unknown')->assertNotFound();

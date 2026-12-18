@@ -17,6 +17,7 @@ use App\Models\WebUserRole;
 use App\Services\Entries\Advances;
 use App\Services\Home\WaitingWork;
 use App\Services\Ledger\LineDraft;
+use App\Services\Ledger\NetAssets;
 use App\Services\Ledger\VoucherApprovals;
 use App\Services\Loans\LoanException;
 use App\Services\Loans\MicroFiles;
@@ -441,8 +442,9 @@ it('takes the purchase list from an optional second sheet, by project number, an
 it('shows a project manager only the files of their own projects', function () {
     $file = mfFile($this->accountant);
     $pm = mfUser(RoleId::ProjectManager, 'Pam');
-    $f2f = (int) GlProject::query()->where('code', 'F2F')->value('legacy_account_id');
-    $other = (int) GlProject::query()->where('code', '!=', 'F2F')->where('is_general_account', false)->value('legacy_account_id');
+    // A person's projects are their codes (ProjectAccess::limitedTo).
+    $f2f = 'F2F';
+    $other = (string) GlProject::query()->where('code', '!=', 'F2F')->where('is_general_account', false)->value('code');
 
     $this->mock(ProjectAccess::class, fn ($mock) => $mock->shouldReceive('limitedTo')->andReturn([$other]));
 

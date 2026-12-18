@@ -50,12 +50,14 @@ class PostVoucher
 
             $id = $this->numbers->next($draft->type, $draft->date->year);
 
+            // The links a voucher may carry (a transfer's kind, a request, a micro-project file) are written only when
+            // the voucher has them, so a database without those columns yet still takes every other voucher.
+            $links = array_filter(['transfer_kind' => $draft->transferKind, 'request_id' => $draft->requestId, 'micro_loan_id' => $draft->microLoanId], fn ($value): bool => $value !== null);
+
             $voucher = Voucher::query()->create([
                 'id' => $id,
                 'type' => $draft->type,
-                'transfer_kind' => $draft->transferKind,
-                'request_id' => $draft->requestId,
-                'micro_loan_id' => $draft->microLoanId,
+                ...$links,
                 'date' => $draft->date->toDateString(),
                 'description' => $draft->description,
                 'status' => VoucherStatus::PendingApproval,

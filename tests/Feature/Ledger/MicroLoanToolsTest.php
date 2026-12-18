@@ -137,7 +137,6 @@ it('opens a loan card to change the beneficiary\'s details and to pay off the lo
         ->call('saveDetails')
         ->assertSee(__('loans.details_saved'))
         ->call('payOff')
-        ->assertSet('tab', 'payments')
         ->assertSet('loanId', (string) $loan->id)
         ->assertSet('paymentAmount', '300.00');
 

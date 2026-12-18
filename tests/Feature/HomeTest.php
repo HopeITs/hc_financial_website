@@ -12,6 +12,7 @@ use Livewire\Livewire;
 beforeEach(function () {
     createFinanceSchema();
     createLegacyHomeSchema();
+    (require database_path('migrations/2026_10_25_090000_add_contract_dates_to_gl_projects.php'))->up();
     seedChartWithTestProjects();
 
     $project = fn (string $code, string $name, string $city, ?string $end = null) => GlProject::query()->create([

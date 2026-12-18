@@ -270,7 +270,10 @@ it('removes an unused budget line but keeps one that is already used', function 
     expect(GlBudgetLine::query()->find('EDU|Rent'))->toBeNull()
         ->and((int) ContractAudit::query()->where('action', 'budget_line_removed')->where('budget_line_key', 'EDU|Rent')->value('changed_by'))->toBe((int) $accountant->getKey());
 
-    $this->mock(ContractBudgets::class, fn ($mock) => $mock->shouldReceive('isUsed')->andReturnTrue());
+    $this->mock(ContractBudgets::class, function ($mock) {
+        $mock->shouldReceive('isUsed')->andReturnTrue();
+        $mock->shouldReceive('hasCategories')->andReturnFalse();
+    });
 
     Livewire::actingAs($accountant)->test(ContractBudget::class, ['contractId' => $contract->id])
         ->call('removeLine', 'EDU|Teachers')
@@ -439,6 +442,8 @@ it('keeps an archive agreement for review only: no approval and no instalments',
 });
 
 it('shows every project together and each project on its own tab, its lines folded by category or account', function () {
+    // The budget categories (gl_budget_lines.category) that the lines fold by.
+    (require database_path('migrations/2026_11_26_090000_add_donor_report_details.php'))->up();
     $contract = cbAgreement();
     ContractProject::query()->where('contract_id', $contract->id)->update(['amount' => '6000']);
     ContractProject::query()->create(['contract_id' => $contract->id, 'project_code' => 'OUT', 'amount' => '4000']);

@@ -15,7 +15,9 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::middleware('auth')->group(function () {
+    // Everyone who may sign in prints those papers, so the logo follows the home screen's permission.
     Route::get('funding/donors/{donor}/logo', DonorLogoController::class)
         ->whereNumber('donor')
+        ->middleware('screen:home')
         ->name('funding.donors.logo');
 });

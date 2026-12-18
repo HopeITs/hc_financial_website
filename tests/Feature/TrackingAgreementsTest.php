@@ -160,7 +160,7 @@ it('links an agreement already entered here to its counterpart in Tracking, and 
     // Finance report of 2026-12-04: agreements entered by hand were linked to nothing.
     $contract = Contract::query()->create([
         'number' => 'CON-2027-001', 'donor_id' => (int) Donor::query()->value('id'), 'title' => 'Education 2027', 'starts_on' => '2027-01-01', 'ends_on' => '2027-12-31',
-        'currency' => 'EUR', 'amount' => '10000', 'fixed_rate' => '1.10', 'restriction' => 'restricted', 'status' => 'draft', 'created_by' => $this->ann->id,
+        'currency' => 'EUR', 'amount' => '10000', 'fixed_rate' => '1.10', 'restriction' => 'restricted', 'status' => 'draft', 'created_by' => $this->ann->getKey(),
     ]);
 
     Livewire::actingAs($this->ann)->test(TrackingImport::class)
