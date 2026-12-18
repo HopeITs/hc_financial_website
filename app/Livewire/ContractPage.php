@@ -809,6 +809,7 @@ class ContractPage extends Component
 
         return view('livewire.contract-page', [
             'contract' => $contract,
+            'hasBudgetVersions' => Schema::hasTable('gl_budget_versions'),
             'tabs' => array_map(fn (string $key) => ['key' => $key, 'label' => __('contracts.tab_'.$key)], $contract->isArchive() ? self::ARCHIVE_TABS : self::TABS),
             'changes' => $changes,
             'changePeople' => User::query()->whereIn('ID', $changes->pluck('changed_by')->unique()->all())->get()->mapWithKeys(fn (User $person): array => [(int) $person->getKey() => $person->username])->all(),

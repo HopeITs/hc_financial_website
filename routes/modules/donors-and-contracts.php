@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BudgetVersionFileController;
 use App\Http\Controllers\ContractFileController;
 use App\Livewire\ContractPage;
 use App\Livewire\Contracts;
@@ -41,4 +42,11 @@ Route::middleware('auth')->group(function () {
         ->whereNumber('report')
         ->middleware('access:contracts')
         ->name('funding.agreements.file');
+
+    // The donor's written approval of a budget revision (2026-12-16).
+    Route::get('funding/agreements/{contract}/budget-versions/{version}/file', BudgetVersionFileController::class)
+        ->whereNumber('contract')
+        ->whereNumber('version')
+        ->middleware('access:contracts')
+        ->name('funding.agreements.version-file');
 });

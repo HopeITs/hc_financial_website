@@ -8,9 +8,11 @@ use App\Enums\VoucherStatus;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Models\VoucherAudit;
+use App\Models\VoucherBudgetDecision;
 use App\Services\Access\RolePermissions;
 use App\Services\Approvals\ApprovalChain;
 use App\Services\Assets\FixedAssets;
+use App\Services\Budget\BudgetControl;
 use App\Services\Entries\ProjectRevenues;
 use App\Services\Ledger\Rules\ApproverIsNotPreparer;
 use App\Services\Loans\MicroLoans;
@@ -53,6 +55,15 @@ class VoucherApprovals
 
                 if ($violations === []) {
                     array_push($violations, ...$this->posting->recheck($voucher));
+                }
+
+                // Budget control (2026-12-16): an overrun or a spend outside the budget waits for the Financial Manager's decision.
+                if ($violations === [] && Schema::hasTable('gl_voucher_budget_decisions')) {
+                    foreach (app(BudgetControl::class)->undecided($voucher) as $exception) {
+                        $violations[] = new Violation(0, $exception['kind'] === VoucherBudgetDecision::OVERRUN
+                            ? __('budget.needs_decision_overrun', ['line' => $exception['budget_line_key']])
+                            : __('budget.needs_decision_outside', ['project' => $exception['project_code'], 'account' => $exception['account_code']]));
+                    }
                 }
             }
 
