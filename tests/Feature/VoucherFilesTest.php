@@ -50,6 +50,21 @@ it('keeps an invoice with an approved voucher, opens it, and writes it in the hi
     $this->actingAs(vfUser(RoleId::Employee, 'Emp'))->get(route('entries.vouchers.file', ['voucher' => $voucher->id, 'attachment' => $file->id]))->assertForbidden();
 });
 
+it('marks the vouchers that keep files in the list, and shows those with files or those missing them', function () {
+    $ann = vfUser(RoleId::Accountant, 'Ann');
+    $with = ledgerApprovedVoucher();
+    $without = app(PostVoucher::class)->post(ledgerReceipt());
+    VoucherAttachment::query()->create(['voucher_id' => $with->id, 'original_name' => 'a.pdf', 'stored_path' => 'voucher-attachments/a.pdf', 'mime' => 'application/pdf', 'size' => 1, 'uploaded_by' => 1]);
+    VoucherAttachment::query()->create(['voucher_id' => $with->id, 'original_name' => 'b.pdf', 'stored_path' => 'voucher-attachments/b.pdf', 'mime' => 'application/pdf', 'size' => 1, 'uploaded_by' => 1]);
+
+    $page = Livewire::actingAs($ann)->test(Vouchers::class)
+        ->assertSeeHtml('data-test="files-'.$with->id.'"')
+        ->assertDontSeeHtml('data-test="files-'.$without->id.'"');
+
+    $page->set('files', 'without')->assertSee($without->id)->assertDontSee($with->id);
+    $page->set('files', 'with')->assertSee($with->id)->assertDontSee($without->id);
+});
+
 it('refuses a file of another kind, and takes a file off only while the voucher waits for approval', function () {
     $ann = vfUser(RoleId::Accountant, 'Ann');
     $pending = app(PostVoucher::class)->post(ledgerReceipt());

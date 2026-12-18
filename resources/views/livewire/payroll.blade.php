@@ -425,7 +425,9 @@
                                                 <span class="text-status-critical">{{ __('payroll.no_split') }}</span>
                                             @endforelse
                                         </td>
-                                        <td>
+                                        <td class="whitespace-nowrap">
+                                            {{-- This employee's payslip on its own, to hand over or keep with the voucher (2026-12-18). --}}
+                                            <x-ui.button size="sm" tone="ghost" icon="printer" :href="route(\App\Support\Navigation::routeName('payroll').'.print', ['payroll' => $current->id, 'form' => 'payslips', 'employee' => $line->employee_id])" target="_blank" :aria-label="__('payroll.payslip_of', ['name' => $line->name])" :tooltip="__('payroll.payslip_of', ['name' => $line->name])" data-test="payslip-print-{{ $line->employee_id }}" />
                                             @if ($draft && $canEdit)
                                                 <x-ui.button size="sm" tone="ghost" icon="trash" wire:click="removeLine({{ $line->id }})" wire:confirm="{{ __('payroll.remove_line_confirm') }}" :aria-label="__('payroll.remove_line')" />
                                             @endif

@@ -66,6 +66,7 @@ return [
     'net_paid' => 'المدفوع (:currency)',
     'allocations' => 'بنود الميزانية',
     'no_split' => 'لا يوجد توزيع: اضبطه في توزيع الرواتب',
+    'payslip_of' => 'قسيمة راتب :name',
     'remove_line' => 'إزالة من هذه الرواتب',
     'remove_line_confirm' => 'إزالة هذا الموظف من رواتب هذا الشهر؟',
     'total' => 'المجموع',

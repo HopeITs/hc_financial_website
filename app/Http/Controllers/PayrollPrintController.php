@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Payroll\Payrolls;
 use App\Support\AmountInWords;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\Request;
 
 /**
  * A payroll's papers, on the organisation's letterhead (finance request of 2026-11-24): the payroll summary of the
@@ -17,15 +18,24 @@ class PayrollPrintController extends Controller
 {
     public const FORMS = ['summary', 'payslips'];
 
-    public function __invoke(int $payroll, string $form, Payrolls $payrolls, AmountInWords $words): View
+    public function __invoke(Request $request, int $payroll, string $form, Payrolls $payrolls, AmountInWords $words): View
     {
         abort_unless(in_array($form, self::FORMS, true), 404);
         $found = Payroll::query()->with(['lines', 'project'])->findOrFail($payroll);
+        $totals = $payrolls->totals($found);
+
+        // One employee's payslip on its own (`?employee=68`, finance request of 2026-12-18); the summary stays whole.
+        $employee = $request->query('employee');
+        if ($form === 'payslips' && is_string($employee) && ctype_digit($employee)) {
+            $lines = $found->lines->where('employee_id', (int) $employee)->values();
+            abort_if($lines->isEmpty(), 404);
+            $found->setRelation('lines', $lines);
+        }
 
         return view('payroll.print', [
             'payroll' => $found,
             'form' => $form,
-            'totals' => $payrolls->totals($found),
+            'totals' => $totals,
             'words' => fn (string $amount): string => $words->english($amount, $found->pay_currency),
             'preparer' => User::query()->find($found->prepared_by)?->name ?? '',
         ]);

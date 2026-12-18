@@ -59,6 +59,14 @@
                 <input type="checkbox" wire:model.live="mine" data-test="only-mine" />
                 {{ __('vouchers.only_mine') }}
             </label>
+            {{-- The vouchers that keep their papers, or those still missing them (2026-12-18). --}}
+            <div class="flex items-center gap-1 text-sm" role="group" aria-label="{{ __('voucher_files.filter') }}" data-test="files-filter">
+                <flux:icon.paper-clip variant="micro" class="size-4 text-secondary-medium dark:text-ink-muted" />
+                @foreach (['' => __('voucher_files.filter_all'), 'with' => __('voucher_files.filter_with'), 'without' => __('voucher_files.filter_without')] as $value => $label)
+                    <button type="button" wire:click="$set('files', '{{ $value }}')" aria-pressed="{{ $files === $value ? 'true' : 'false' }}" data-test="files-{{ $value === '' ? 'all' : $value }}"
+                        class="rounded-full border px-2.5 py-0.5 {{ $files === $value ? 'border-primary bg-primary text-white' : 'border-secondary-light bg-white text-secondary-dark dark:border-line-strong dark:bg-surface-2 dark:text-ink' }}">{{ $label }}</button>
+                @endforeach
+            </div>
         </div>
 
         <x-ui.scroll-table :paginate="false">
@@ -89,6 +97,9 @@
                                 <a href="{{ route('entries.vouchers', ['voucher' => $row->id]) }}" wire:navigate class="font-medium text-primary hover:underline dark:text-brand-text">{{ $row->id }}</a>
                                 @if (in_array($row->id, $amended, true))
                                     <flux:badge size="sm" color="amber" title="{{ __('vouchers.amended_hint') }}" data-test="amended-badge">{{ __('vouchers.amended') }}</flux:badge>
+                                @endif
+                                @if (($fileCounts[$row->id] ?? 0) > 0)
+                                    <span class="ms-1 inline-flex items-center gap-0.5 text-xs text-secondary-medium dark:text-ink-muted" title="{{ trans_choice('voucher_files.count', (int) $fileCounts[$row->id], ['count' => (int) $fileCounts[$row->id]]) }}" data-test="files-{{ $row->id }}"><flux:icon.paper-clip variant="micro" class="size-3.5" />{{ $fileCounts[$row->id] }}</span>
                                 @endif
                             </td>
                             <td dir="ltr" class="whitespace-nowrap text-start">{{ $row->date->toDateString() }}</td>
