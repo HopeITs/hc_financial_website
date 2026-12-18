@@ -2,9 +2,12 @@
 
 use App\Enums\FundSource;
 use App\Models\GlBudgetLine;
+use App\Services\Ledger\BalancesOverview;
 use App\Services\Ledger\LineDraft;
 use App\Services\Ledger\PostVoucher;
 use App\Services\Ledger\ProjectBalances as ProjectBalancesReport;
+use App\Services\Projects\ActiveProjectBalances;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
@@ -54,6 +57,24 @@ it('leaves 5703 depreciation out of expenses', function () {
     $row = collect(app(ProjectBalancesReport::class)->report()['rows'])->keyBy('code')['F2F'];
 
     expect($row['expenses'])->toBe('0.00')->and($row['cash'])->toBe('85.00');
+});
+
+it('gives the same project figures on the balances page, the home page and the report', function () {
+    receiveFor('F2F', 100);
+    approvedVoucher([
+        new LineDraft('5703', 'USD', debit: 15, projectCode: 'F2F'),
+        new LineDraft('1111', 'USD', credit: 15, projectCode: 'F2F', fundSource: FundSource::DonorGrant),
+    ]);
+
+    $report = collect(app(ProjectBalancesReport::class)->report()['rows'])->keyBy('code')['F2F'];
+    $page = collect(app(BalancesOverview::class)->projects(CarbonImmutable::parse('2099-12-31'), null))->keyBy('code')['F2F'];
+    $home = app(ActiveProjectBalances::class)->activeProjects()->keyBy('code')['F2F'];
+
+    // Depreciation stays out of the expenses everywhere (D10), and still lowers what the project has.
+    expect($page['income'])->toBe($report['income'])->toBe('100.00')
+        ->and($page['expenses'])->toBe($report['expenses'])->toBe('0.00')
+        ->and($page['balance'])->toBe('85.00')
+        ->and($home->usd)->toBe($report['cash'])->toBe('85.00');
 });
 
 it('keeps the restricted fund at zero for a project without donor restrictions', function () {

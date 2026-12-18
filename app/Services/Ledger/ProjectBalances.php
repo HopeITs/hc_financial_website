@@ -5,6 +5,7 @@ namespace App\Services\Ledger;
 use App\Models\GlAccount;
 use App\Models\GlBudgetLine;
 use App\Models\GlProject;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -198,11 +199,55 @@ class ProjectBalances
     }
 
     /**
+     * Each project's figures in dollars up to a day, the one source of the project balances on every page (finance
+     * clean-up of 2026-12-18): the balances page, the home page's projects and the report above read them alike.
+     *
+     * - income: credits less debits on the income accounts;
+     * - expenses: debits less credits on the expense accounts, depreciation (5703) left out (decision D10);
+     * - balance: what the project still has, income, expenses (depreciation included) and net assets together;
+     * - balance_donor: the same in the donor's currency, from the amounts recorded in it;
+     * - cash: the cash it holds by line currency as entered, and cash_usd the same in book dollars.
+     *
+     * @param  list<string>|null  $only  the project codes to read, or null for all
+     * @return array<string, array{income: numeric-string, expenses: numeric-string, balance: numeric-string, balance_donor: numeric-string, cash: array<string, numeric-string>, cash_usd: array<string, numeric-string>}>
+     */
+    public function totals(?CarbonImmutable $asAt = null, ?array $only = null): array
+    {
+        $totals = [];
+
+        foreach ($this->sums($asAt, $only) as $line) {
+            $code = (string) $line->project_code;
+            $totals[$code] ??= ['income' => '0.00', 'expenses' => '0.00', 'balance' => '0.00', 'balance_donor' => '0.00', 'cash' => [], 'cash_usd' => []];
+            $row = &$totals[$code];
+            $usd = bcsub($this->money($line->debit_usd), $this->money($line->credit_usd), 2);
+
+            if ($line->class === 'income') {
+                $row['income'] = bcsub($row['income'], $usd, 2);
+            } elseif ($line->class === 'expenses' && $line->account_code !== self::DEPRECIATION) {
+                $row['expenses'] = bcadd($row['expenses'], $usd, 2);
+            }
+            if (in_array($line->class, ['income', 'expenses', 'net_assets'], true)) {
+                $row['balance'] = bcsub($row['balance'], $usd, 2);
+                $row['balance_donor'] = bcadd($row['balance_donor'], bcsub($this->money($line->credit_donor), $this->money($line->debit_donor), 2), 2);
+            }
+            if ($line->is_cash) {
+                $currency = (string) $line->currency;
+                $row['cash'][$currency] = bcadd($row['cash'][$currency] ?? '0.00', bcsub($this->money($line->debit_orig), $this->money($line->credit_orig), 2), 2);
+                $row['cash_usd'][$currency] = bcadd($row['cash_usd'][$currency] ?? '0.00', $usd, 2);
+            }
+            unset($row);
+        }
+
+        return $totals;
+    }
+
+    /**
      * One row per project, account and line currency, with the account's class and cash flag.
      *
+     * @param  list<string>|null  $only
      * @return Collection<int, \stdClass>
      */
-    private function sums(): Collection
+    private function sums(?CarbonImmutable $asAt = null, ?array $only = null): Collection
     {
         return DB::table('gl_voucher_lines as l')
             ->join('gl_vouchers as v', 'v.id', '=', 'l.voucher_id')
@@ -210,6 +255,8 @@ class ProjectBalances
             ->where('v.status', 'approved')
             ->whereNull('v.deleted_at')
             ->whereNotNull('l.project_code')
+            ->when($asAt !== null, fn ($query) => $query->where('v.date', '<=', $asAt?->toDateString()))
+            ->when($only !== null, fn ($query) => $query->whereIn('l.project_code', $only ?? []))
             ->groupBy('l.project_code', 'l.account_code', 'l.currency', 'a.class', 'a.is_cash')
             ->selectRaw(
                 'l.project_code, l.account_code, l.currency, a.class, a.is_cash, '

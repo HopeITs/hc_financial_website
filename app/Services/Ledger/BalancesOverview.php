@@ -8,7 +8,6 @@ use App\Services\Loans\InstalmentFunds;
 use App\Services\Treasury\CashBook;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -21,43 +20,28 @@ class BalancesOverview
     public function __construct(
         private readonly CashBook $book,
         private readonly InstalmentFunds $funds,
+        private readonly ProjectBalances $balances,
     ) {}
 
     /**
      * Each project's balance: what it received (income) less what it spent (expenses), with what the net assets
-     * accounts hold for it, in dollars and in the donor's currency. General accounts first.
+     * accounts hold for it, in dollars and in the donor's currency. General accounts first. The figures are
+     * ProjectBalances::totals, the same as every other page shows.
      *
      * @param  list<string>|null  $only  the project codes the person may see, or null for all
      * @return list<array{code: string, name: string, donor: string, general: bool, currency: string, income: string, expenses: string, balance: string, balance_donor: string}>
      */
     public function projects(CarbonImmutable $asAt, ?array $only): array
     {
-        $sums = DB::table('gl_voucher_lines as l')
-            ->join('gl_vouchers as v', 'v.id', '=', 'l.voucher_id')
-            ->join('gl_accounts as a', 'a.code', '=', 'l.account_code')
-            ->where('v.status', 'approved')
-            ->whereNull('v.deleted_at')
-            ->where('v.date', '<=', $asAt->toDateString())
-            ->whereNotNull('l.project_code')
-            ->when($only !== null, fn ($query) => $query->whereIn('l.project_code', $only))
-            ->groupBy('l.project_code')
-            ->selectRaw(
-                'l.project_code as code, '
-                ."sum(case when a.class = 'income' then l.credit_usd - l.debit_usd else 0 end) as income, "
-                ."sum(case when a.class = 'expenses' then l.debit_usd - l.credit_usd else 0 end) as expenses, "
-                ."sum(case when a.class in ('income', 'expenses', 'net_assets') then l.credit_usd - l.debit_usd else 0 end) as balance, "
-                ."sum(case when a.class in ('income', 'expenses', 'net_assets') then coalesce(l.credit_donor, 0) - coalesce(l.debit_donor, 0) else 0 end) as balance_donor"
-            )
-            ->get()
-            ->keyBy('code');
+        $totals = $this->balances->totals($asAt, $only);
 
         $projects = GlProject::query()
-            ->whereIn('code', $sums->keys()->all())
+            ->whereIn('code', array_map('strval', array_keys($totals)))
             ->orderByDesc('is_general_account')->orderBy('code')
             ->get();
 
-        return $projects->map(function (GlProject $project) use ($sums): array {
-            $row = $sums[$project->code];
+        return $projects->map(function (GlProject $project) use ($totals): array {
+            $row = $totals[$project->code];
 
             return [
                 'code' => $project->code,
@@ -65,10 +49,10 @@ class BalancesOverview
                 'donor' => (string) $project->donor,
                 'general' => (bool) $project->is_general_account,
                 'currency' => (string) ($project->donor_currency ?: Currencies::BASE),
-                'income' => $this->money($row->income),
-                'expenses' => $this->money($row->expenses),
-                'balance' => $this->money($row->balance),
-                'balance_donor' => $this->money($row->balance_donor),
+                'income' => $row['income'],
+                'expenses' => $row['expenses'],
+                'balance' => $row['balance'],
+                'balance_donor' => $row['balance_donor'],
             ];
         })->filter(fn (array $row): bool => bccomp($row['income'], '0', 2) !== 0 || bccomp($row['expenses'], '0', 2) !== 0 || bccomp($row['balance'], '0', 2) !== 0)
             ->values()->all();
@@ -124,11 +108,5 @@ class BalancesOverview
     public function cash(CarbonImmutable $asAt): array
     {
         return $this->book->position($asAt);
-    }
-
-    /** @return numeric-string */
-    private function money(mixed $value): string
-    {
-        return number_format((float) $value, 2, '.', '');
     }
 }
