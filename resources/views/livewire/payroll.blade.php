@@ -369,8 +369,8 @@
             <x-ui.panel :title="__('payroll.payroll_title', ['project' => $current->project_code, 'month' => $current->month->format('m/Y')])" :subtitle="__('payroll.statuses.'.$current->status)" data-test="payroll-panel">
                 <div class="flex flex-col gap-4 p-4">
                     <div class="flex flex-wrap items-center gap-3">
-                        <a href="{{ route('operations.payroll.print', ['payroll' => $current->id, 'form' => 'summary']) }}" target="_blank" rel="noopener" class="text-sm underline" data-test="print-summary">{{ __('payroll.print_summary') }}</a>
-                        <a href="{{ route('operations.payroll.print', ['payroll' => $current->id, 'form' => 'payslips']) }}" target="_blank" rel="noopener" class="text-sm underline" data-test="print-payslips">{{ __('payroll.print_payslips') }}</a>
+                        <a href="{{ route('people.payroll.print', ['payroll' => $current->id, 'form' => 'summary']) }}" target="_blank" rel="noopener" class="text-sm underline" data-test="print-summary">{{ __('payroll.print_summary') }}</a>
+                        <a href="{{ route('people.payroll.print', ['payroll' => $current->id, 'form' => 'payslips']) }}" target="_blank" rel="noopener" class="text-sm underline" data-test="print-payslips">{{ __('payroll.print_payslips') }}</a>
                         {{-- The month's absences, bonuses and deductions from Excel (finance request of 2026-11-25). --}}
                         <livewire:excel-tools kind="payroll_lines" :context="['payroll' => $current->id]" :key="'excel-payroll-'.$current->id.'-'.$current->status" />
                         <div class="ms-auto"><x-ui.button size="sm" tone="ghost" icon="x-mark" wire:click="closePayroll" :aria-label="__('payroll.close')" /></div>

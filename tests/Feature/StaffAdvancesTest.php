@@ -168,8 +168,8 @@ it('opens the journal entry from the menu on a journal voucher, for those who ma
         ->assertOk()
         ->assertSeeLivewire(VoucherBuilder::class)
         ->assertSee('&quot;type&quot;:&quot;JV&quot;', false);
-    $this->get('/entries/advances')->assertOk()->assertSeeHtml('data-test="open-advances"');
+    $this->get('/operations/advances')->assertOk()->assertSeeHtml('data-test="open-advances"');
 
     $this->actingAs(saUser(RoleId::FinancialManager, 'Fadi'))->get('/entries/journal')->assertForbidden();
-    $this->get('/entries/advances')->assertOk()->assertDontSeeHtml('data-test="start-give"');
+    $this->get('/operations/advances')->assertOk()->assertDontSeeHtml('data-test="start-give"');
 });

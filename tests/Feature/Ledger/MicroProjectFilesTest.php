@@ -230,11 +230,11 @@ it('creates a file from the screen, lets only the next approver approve, and pri
         ->call('approve')->assertSet('problems', []);
 
     $this->withoutVite();
-    $this->actingAs($this->accountant)->get(route('entries.micro-files.print', ['file' => $file->id, 'form' => 'order']))
+    $this->actingAs($this->accountant)->get(route('micro.files.print', ['file' => $file->id, 'form' => 'order']))
         ->assertOk()->assertSee('طلب صرف')->assertSee('Samir');
-    $this->actingAs($this->accountant)->get(route('entries.micro-files.print', ['file' => $file->id, 'form' => 'bond']))
+    $this->actingAs($this->accountant)->get(route('micro.files.print', ['file' => $file->id, 'form' => 'bond']))
         ->assertOk()->assertSee('فقط ألفان دولار أمريكي لا غير');
-    $this->actingAs(mfUser(RoleId::Cashier, 'Carl'))->get(route('entries.micro-files.print', ['file' => $file->id, 'form' => 'order']))->assertForbidden();
+    $this->actingAs(mfUser(RoleId::Cashier, 'Carl'))->get(route('micro.files.print', ['file' => $file->id, 'form' => 'order']))->assertForbidden();
 });
 
 it('prints the delivery protocol on the organisation\'s form, with the donor\'s logo, the total in words and each invoice', function () {
@@ -247,7 +247,7 @@ it('prints the delivery protocol on the organisation\'s form, with the donor\'s 
     app(MicroPurchases::class)->payInvoice($this->accountant, $file, ['date' => '2026-05-10', 'cash_account' => '1111', 'amount' => '400', 'merchant' => 'Abu Sami', 'number' => '1450', 'description_ar' => 'مولدة 9000 واط', 'description_en' => '9000-watt generator']);
 
     $this->withoutVite();
-    $this->actingAs($this->accountant)->get(route('entries.micro-files.print', ['file' => $file->id, 'form' => 'protocol']))
+    $this->actingAs($this->accountant)->get(route('micro.files.print', ['file' => $file->id, 'form' => 'protocol']))
         ->assertOk()
         ->assertSee('data-test="delivery-protocol"', false)
         ->assertSee($donor->logoUrl(), false)
