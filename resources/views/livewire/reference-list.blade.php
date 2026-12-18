@@ -5,10 +5,6 @@
 
     <div class="grid items-end gap-4 sm:grid-cols-3" data-test="reference-filters">
         <x-ui.form-input wire:model.live.debounce.400ms="search" :label="__('master.search')" />
-        @if ($screen === 'log')
-            <x-ui.form-input type="date" wire:model.live="from" :label="__('ledger.transfers.effective_from')" />
-            <x-ui.form-input type="date" wire:model.live="to" :label="__('vouchers.to')" />
-        @endif
     </div>
 
     <x-ui.scroll-table :paginate="false">

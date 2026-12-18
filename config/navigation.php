@@ -39,8 +39,8 @@ return [
         // the warehouses and fixed assets. The payment and receipt vouchers are made by the operations (hidden).
         'entries' => ['vouchers', 'journal', 'multi', 'chart', 'opening', 'assets', 'approval', 'single', 'receipt'],
         // The reports, in the parts of `sections` below; "All reports" is a link at their end.
-        'reports' => ['reports', 'tb', 'statements', 'statement', 'rbalances', 'rdonorfin', 'rexp', 'rrev', 'recon', 'uncomp', 'xreserve', 'advances', 'rfixed', 'rattach', 'rcash', 'mapprovals'],
-        'settings' => ['users', 'projects', 'currency', 'cities', 'programs', 'auditlog', 'employees', 'log'],
+        'reports' => ['reports', 'tb', 'statements', 'statement', 'rbalances', 'rdonorfin', 'rexp', 'rrev', 'recon', 'uncomp', 'xreserve', 'advances', 'rfixed', 'rattach'],
+        'settings' => ['users', 'projects', 'currency', 'cities', 'programs', 'auditlog'],
     ],
 
     /* The icon of each group in the side menu (and of its line when the menu is folded to a rail). */
@@ -105,7 +105,6 @@ return [
         'rbalances' => 'reports/balances',
         'rexp' => 'reports/expenses',
         'rdonorfin' => 'reports/donor-financial',
-        'rcash' => 'reports/cash-balances',
         'rrev' => 'reports/revenue',
         'rfixed' => 'reports/fixed-assets',
         'rattach' => 'reports/attachments',
@@ -113,7 +112,6 @@ return [
         'statement' => 'reports/account-statement',
         'statements' => 'reports/financial-statements',
         'recon' => 'reports/hawala-reconciliation',
-        'mapprovals' => 'reports/monthly-approvals',
         'uncomp' => 'reports/uncompensated-cash',
         'xreserve' => 'reports/exchange-difference-reserve',
         'advances' => 'reports/open-advances',
@@ -124,26 +122,23 @@ return [
         'cities' => 'settings/cities',
         'programs' => 'settings/programs',
         'projects' => 'settings/projects',
-        'employees' => 'settings/employees',
-        'log' => 'settings/log',
         'auditlog' => 'settings/audit-log',
     ],
 
     /*
      * Screens that keep their address and permission but are not in the menu (finance decisions of 2026-11-24/25):
      * the payment and receipt vouchers, made by the operations and the manual entry; the vouchers waiting for approval,
-     * a tab of the vouchers; the salary split, a tab of the payroll; and screens another one covers: the old staff list
-     * and log (the payroll's staff, the audit log), the cash balances (the liquidity position), the open advances (the
-     * advances screen) and the old program's monthly approvals. The open advances came back on 2026-11-26 (role review):
-     * the project manager follows their projects' advances there.
+     * a tab of the vouchers. The old staff list, the old log, the cash balances and the monthly approvals were removed
+     * with the clean-up of 2026-12-18 (the payroll's staff, the audit log and the liquidity position cover them), and the
+     * old approval screen leads to "Waiting for my approval".
      */
-    'hidden' => ['inbox', 'operations', 'microhome', 'reports', 'single', 'receipt', 'approval', 'employees', 'log', 'rcash', 'mapprovals'],
+    'hidden' => ['inbox', 'operations', 'microhome', 'reports', 'single', 'receipt', 'approval'],
 
     /*
-     * Hidden screens another one fully covers (2026-11-26): they leave the users' permission list, so nobody is given
-     * them any more. The payment and receipt vouchers, the approval and the salary split stay there: they still decide
-     * who pays, receives, approves and splits salaries.
+     * Hidden screens another one fully covers: they leave the users' permission list, so nobody is given them any
+     * more. None since the clean-up of 2026-12-18, which removed them. The payment and receipt vouchers and the
+     * approval stay in the list: they still decide who pays, receives and approves.
      */
-    'retired' => ['employees', 'log', 'rcash', 'mapprovals'],
+    'retired' => [],
 
 ];

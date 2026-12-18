@@ -198,8 +198,7 @@ it('splits the work as the role review of 2026-11-26 decided', function () {
         ->and($allows($manager, 'monthend', 'approve'))->toBeTrue()
         // The cashier receives the instalments.
         ->and($allows($cashier, 'payments', 'create'))->toBeTrue()
-        // The project manager follows the open advances again; the retired screens stay with Head Office.
+        // The project manager follows the open advances again.
         ->and(Navigation::visibleGroups($projectManager)['reports'] ?? [])->toContain('advances')
-        ->and($allows($manager, 'mapprovals', 'view'))->toBeFalse()
         ->and($allows($accountant, 'bonds', 'view'))->toBeFalse();
 });

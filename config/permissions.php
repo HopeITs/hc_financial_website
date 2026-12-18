@@ -27,7 +27,7 @@ $screens = static fn (array $slugs, array $actions): array => array_fill_keys($s
 
 // `reports` is the reports' own page (2026-11-25).
 // The old program's monthly approvals left on 2026-11-26 (role review); Head Office keeps every screen.
-$reports = ['reports', 'rbalances', 'rexp', 'rcash', 'rdonor', 'rdonorfin', 'rrev', 'rfixed', 'rattach', 'tb', 'statement', 'statements', 'recon', 'uncomp', 'xreserve', 'advances', 'loans'];
+$reports = ['reports', 'rbalances', 'rexp', 'rdonor', 'rdonorfin', 'rrev', 'rfixed', 'rattach', 'tb', 'statement', 'statements', 'recon', 'uncomp', 'xreserve', 'advances', 'loans'];
 $treasury = ['tills', 'treasury', 'alloc', 'transfers', 'currency'];
 $monthEnd = ['monthend'];
 // `single` is the payment voucher and `receipt` the receipt voucher. The old `multiatt` and `bonds` screens left the
@@ -103,7 +103,7 @@ return [
 
         RoleId::Cashier->value => array_merge(
             // "My till": the cashier's day in one page (role review of 2026-11-26).
-            $screens(['home', 'mytill', 'treasury', 'rcash', 'purchases', 'recurring', $operations], $view),
+            $screens(['home', 'mytill', 'treasury', 'purchases', 'recurring', $operations], $view),
             // The cashier also receives the beneficiaries' instalments in cash (role review of 2026-11-26).
             $screens(['single', 'receipt', 'advance', 'tills', 'revenues', 'payments'], ['view', 'create']),
         ),

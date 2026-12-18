@@ -7,9 +7,9 @@ use Illuminate\Support\Facades\DB;
 use stdClass;
 
 /**
- * The operational reports of the Windows program, rebuilt on approved `gl_voucher_lines`: expenses (rexp), cash
- * balances (rcash), revenue and exchange (rrev), fixed assets (rfixed) and attachments
- * (rattach). They share the Windows filters: project, donor, account, line currency and a date range. The legacy
+ * The operational reports of the Windows program, rebuilt on approved `gl_voucher_lines`: expenses (rexp), revenue
+ * and exchange (rrev), fixed assets (rfixed) and attachments (rattach). The cash balances report went with the
+ * clean-up of 2026-12-18: the liquidity position and the balances page show them. They share the Windows filters: project, donor, account, line currency and a date range. The legacy
  * sub-project has no ledger counterpart, so it is not a filter here.
  *
  * Every report returns `columns` (key and type: text, ltr, date, voucher, kind, money), `rows` and `totals` (money
@@ -19,7 +19,7 @@ use stdClass;
  */
 class OperationalReports
 {
-    public const REPORTS = ['rexp', 'rcash', 'rrev', 'rfixed', 'rattach'];
+    public const REPORTS = ['rexp', 'rrev', 'rfixed', 'rattach'];
 
     public function __construct(private readonly Currencies $currencies) {}
 
@@ -33,7 +33,6 @@ class OperationalReports
 
         return match ($report) {
             'rexp' => $this->expenses($filters, $unit),
-            'rcash' => $this->cash($filters),
             'rrev' => $this->revenue($filters, $unit),
             'rfixed' => $this->fixedAssets($filters, $unit),
             'rattach' => $this->attachments($filters),
@@ -41,7 +40,7 @@ class OperationalReports
         };
     }
 
-    private function lines(ReportFilters $filters, bool $from = true): Builder
+    private function lines(ReportFilters $filters): Builder
     {
         return DB::table('gl_voucher_lines as l')
             ->join('gl_vouchers as v', 'v.id', '=', 'l.voucher_id')
@@ -52,7 +51,7 @@ class OperationalReports
             ->when($filters->donor, fn ($query, $value) => $query->where('l.donor', $value))
             ->when($filters->account, fn ($query, $value) => $query->where('l.account_code', $value))
             ->when($filters->currency, fn ($query, $value) => $query->where('l.currency', $value))
-            ->when($from ? $filters->from : null, fn ($query, $value) => $query->where('v.date', '>=', $value))
+            ->when($filters->from, fn ($query, $value) => $query->where('v.date', '>=', $value))
             ->when($filters->to, fn ($query, $value) => $query->where('v.date', '<=', $value));
     }
 
@@ -104,33 +103,6 @@ class OperationalReports
             'columns' => [['key' => 'date', 'type' => 'date'], ['key' => 'voucher', 'type' => 'voucher'], ['key' => 'account', 'type' => 'text'], ['key' => 'project', 'type' => 'ltr'], ['key' => 'budget_line', 'type' => 'text'], ['key' => 'donor', 'type' => 'text'], ['key' => 'description', 'type' => 'text'], ['key' => 'amount', 'type' => 'money']],
             'rows' => $rows,
             'totals' => ['amount' => $total],
-        ];
-    }
-
-    /**
-     * Cash balances per cash account and currency up to the "to" date: in the currency of the safe, with the USD value beside it.
-     *
-     * @return Report
-     */
-    private function cash(ReportFilters $filters): array
-    {
-        $sums = $this->lines($filters, from: false)->where('a.is_cash', true)
-            ->groupBy('l.account_code', 'a.name_en', 'a.name_ar', 'l.currency')
-            ->orderBy('l.account_code')->orderBy('l.currency')
-            ->selectRaw('l.account_code, a.name_en, a.name_ar, l.currency, sum(l.debit_orig) - sum(l.credit_orig) as amount, sum(l.debit_usd) - sum(l.credit_usd) as usd')
-            ->get();
-
-        $usd = '0.00';
-        $rows = [];
-        foreach ($sums as $sum) {
-            $usd = bcadd($usd, $this->money($sum->usd), 2);
-            $rows[] = ['account' => $sum->account_code.' · '.$this->name($sum), 'currency' => $sum->currency, 'amount' => $this->money($sum->amount), 'usd' => $this->money($sum->usd)];
-        }
-
-        return [
-            'columns' => [['key' => 'account', 'type' => 'text'], ['key' => 'currency', 'type' => 'ltr'], ['key' => 'amount', 'type' => 'money'], ['key' => 'usd', 'type' => 'money']],
-            'rows' => $rows,
-            'totals' => ['usd' => $usd],
         ];
     }
 

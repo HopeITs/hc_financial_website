@@ -147,7 +147,7 @@ Route::middleware('auth')->group(function () {
     // Every report in one page, in three parts (finance decision of 2026-11-25).
     $screen('reports', ReportsHome::class);
 
-    foreach (['rexp', 'rcash', 'rrev', 'rfixed', 'rattach'] as $report) {
+    foreach (['rexp', 'rrev', 'rfixed', 'rattach'] as $report) {
         $screen($report, OperationalReport::class)->defer($defer);
     }
 
@@ -158,7 +158,7 @@ Route::middleware('auth')->group(function () {
     // The donor's financial reports of a project by period (finance request of 2026-11-26).
     $screen('rdonorfin', DonorFinancialReport::class);
 
-    foreach (['recon', 'mapprovals', 'uncomp', 'xreserve', 'advances', 'loans'] as $report) {
+    foreach (['recon', 'uncomp', 'xreserve', 'advances', 'loans'] as $report) {
         $screen($report, FollowUpReport::class)->defer($defer);
     }
 

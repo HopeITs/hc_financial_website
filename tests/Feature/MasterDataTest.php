@@ -37,17 +37,7 @@ function masterUser(RoleId $role, string $name = 'Ann'): User
     return User::query()->findOrFail(createFinanceUser($name, 'secret pass', $role->name, $role->value));
 }
 
-function seeLog(string $title, string $date, string $user = 'Mai'): void
-{
-    DB::table('log')->insert([
-        'form_name' => 'Web_Login', 'title' => $title, 'affected_table' => '', 'affected_id' => '', 'details' => 'from test',
-        'additionaldetails' => '', 'query' => '', 'date' => $date, 'user' => $user,
-    ]);
-}
-
 it('shows each reference list with what the old program keeps', function (string $slug, array $expected) {
-    seeLog('LOGIN', '2026-03-01');
-
     Livewire::actingAs(masterUser(RoleId::HeadOffice))->test(ReferenceList::class, ['screen' => $slug])
         ->assertSee(__('master.read_only'))
         ->assertSee(__('master.decision.'.$slug))
@@ -55,10 +45,8 @@ it('shows each reference list with what the old program keeps', function (string
 })->with([
     'donors' => ['donors', ['Caritas Poland', 'CP', 'CDCS']],
     'currency' => ['currency', ['USD', 'SYP', '100']],
-    'employees' => ['employees', ['Maya Haddad', 'Samir', '2024-01-01']],
     'tills' => ['tills', ['Main Cash Till - Aleppo', 'SYP', 'Aleppo']],
     'bonds' => ['bonds', ['HC - Aleppo', 'Family to Family', 'Yearly']],
-    'log' => ['log', ['LOGIN', 'Mai', '2026-03-01']],
 ]);
 
 it('searches a list, and pages it', function () {
@@ -74,20 +62,16 @@ it('searches a list, and pages it', function () {
     $page->set('search', 'Donor 17')->assertSee('Donor 17')->assertDontSee('Donor 18')->assertDontSee('Caritas');
 });
 
-it('filters the log by date', function () {
-    seeLog('OLD', '2026-01-05');
-    seeLog('NEW', '2026-03-05');
-
-    Livewire::actingAs(masterUser(RoleId::HeadOffice))->test(ReferenceList::class, ['screen' => 'log'])
-        ->set('from', '2026-02-01')->assertSee('NEW')->assertDontSee('OLD')
-        ->set('from', '')->set('to', '2026-02-01')->assertSee('OLD')->assertDontSee('NEW');
-});
-
 it('opens the reference screens for the roles that may see them and not for the others', function () {
     $this->actingAs(masterUser(RoleId::Accountant))->get('/funding/donors')->assertOk();
     $this->actingAs(masterUser(RoleId::Cashier, 'Cass'))->get('/treasury/daily-count')->assertOk();
     $this->actingAs(masterUser(RoleId::Cashier, 'Cass2'))->get('/funding/donors')->assertForbidden();
-    $this->actingAs(masterUser(RoleId::Employee, 'Emp'))->get('/settings/log')->assertForbidden();
+});
+
+it('no longer has the old staff list, the old log and the cash balances', function () {
+    foreach (['/settings/employees', '/settings/log', '/reports/cash-balances'] as $address) {
+        $this->actingAs(masterUser(RoleId::HeadOffice, 'Gone'))->get($address)->assertNotFound();
+    }
 });
 
 it('lists the users with their roles and states', function () {
@@ -210,7 +194,7 @@ it('saves roles, state and permissions given to one person, and honours them', f
         ->assertSet('permissions', ['chart.edit', 'chart.view'])->assertSet('active', false);
 });
 
-it('leaves retired screens out of the permission list and drops their old grants', function () {
+it('drops the old grants of screens that are gone', function () {
     $head = masterUser(RoleId::HeadOffice, 'Hoa');
     $target = masterUser(RoleId::Employee, 'Eli');
     DB::table('web_user_permissions')->insert([
@@ -282,7 +266,7 @@ it('never writes to a legacy table from a reference screen', function () {
     $counts = fn () => collect(['donor', 'city', 'tilltypes', 'cashaccount', 'employee', 'fiscalbond'])->map(fn (string $table) => $legacy->table($table)->count())->all();
     $before = $counts();
 
-    foreach (['donors', 'currency', 'employees', 'tills', 'bonds', 'log'] as $slug) {
+    foreach (['donors', 'currency', 'tills', 'bonds'] as $slug) {
         Livewire::actingAs(masterUser(RoleId::HeadOffice, 'U'.$slug))->test(ReferenceList::class, ['screen' => $slug])->set('search', 'x');
     }
 

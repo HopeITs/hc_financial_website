@@ -11,10 +11,8 @@ return [
     'decision' => [
         'donors' => 'Read only. The donors of the old program; in the ledger a donor is an income account, edited in the chart.',
         'currency' => 'Read only. The currencies of the old program; the ledger works in USD and SYP.',
-        'employees' => 'Read only. People of the old program; salaries are on their own screen and only for the finance roles.',
         'tills' => 'Read only. The cash boxes of the old program; in the ledger they are cash accounts, edited in the chart.',
         'bonds' => 'Read only. The fiscal bonds of the old program.',
-        'log' => 'Read only. What was done in the old program and the web app: sign-ins, and password changes.',
         'users' => 'Who can sign in, their roles and what they may do. The password, primary role and state are kept in the old program.',
     ],
 

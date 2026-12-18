@@ -493,7 +493,6 @@ return [
     'op' => [
         'intro' => [
             'rexp' => 'Every expense line of approved vouchers, with its project, budget line and donor.',
-            'rcash' => 'The balance of each cash account in its own currency, with the USD value beside it, up to a date.',
             'rrev' => 'Income lines, and the movements of transfer vouchers on cash accounts (exchange).',
             'rfixed' => 'The balance of property and equipment accounts (cost less accumulated depreciation).',
             'rattach' => 'The files attached to approved vouchers.',
@@ -519,7 +518,6 @@ return [
         'export_xlsx' => 'Export Excel',
         'intro' => [
             'recon' => 'The transfer company pool (1161) against what projects and city general accounts hold of it, at the end of each month.',
-            'mapprovals' => 'One month, per project: USD at the transfer company (1161) at the start, what was approved in pounds and its dollar cost, what was approved in dollars, other movements, USD at the end, and the pounds held at the start and end.',
             'uncomp' => 'Cash received without a project that has not been compensated yet, per city, by age.',
             'xreserve' => 'The exchange differences (5503) that allocation and local-exchange transfers booked under each city\'s general SYP account.',
             'advances' => 'Open operational advances (1201) by person. No deadline and no ageing.',
@@ -528,7 +526,6 @@ return [
         'negative_hint' => 'A city general account is below zero in the transfer company pool. Allowed, but needs settling.',
         'note' => [
             'recon' => 'Approved vouchers only, in USD, balances at each month end. The difference is the part of the pool that no project or general account holds.',
-            'mapprovals' => 'Choose the month with the month filter. Approved vouchers and requests only. USD at 1161 is debits less credits. Approved SYP and USD come from requests whose final approval fell in the month; the USD cost is what the pound allocations of the month moved on 1161. Start + cost + other movements = end.',
             'uncomp' => 'Approved vouchers only, in USD. Age runs from the voucher date to the To date (today when empty). There are no alerts.',
             'xreserve' => 'Approved transfer vouchers only, in USD. A gain is a credit to 5503, a loss a debit; the reserve is gains less losses and stays on 5503.',
             'advances' => 'Approved vouchers only, in USD. A negative open amount means the person settled with more than was advanced; the difference is a receivable to reconcile with them.',
