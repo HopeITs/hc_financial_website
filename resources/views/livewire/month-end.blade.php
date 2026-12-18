@@ -43,7 +43,12 @@
                         <td><span dir="ltr">{{ $row['code'] }}</span> · {{ app()->getLocale() === 'ar' ? $row['name_ar'] : $row['name_en'] }}</td>
                         <td>{{ $row['currency'] }}</td>
                         <td class="fin-num" dir="ltr">{{ number_format((float) $row['ledger'], 2) }}</td>
-                        <td class="fin-num"><input type="text" inputmode="decimal" dir="ltr" wire:model="counted.{{ $row['code'] }}" @disabled($closed || ! $canEdit) class="w-32 rounded border border-secondary-light bg-transparent px-2 py-1 text-end dark:border-ink-muted/30" data-test="counted-{{ $row['code'] }}"></td>
+                        <td class="fin-num">
+                            <input type="text" inputmode="decimal" dir="ltr" wire:model="counted.{{ $row['code'] }}" @disabled($closed || ! $canEdit) class="w-32 rounded border border-secondary-light bg-transparent px-2 py-1 text-end dark:border-ink-muted/30" data-test="counted-{{ $row['code'] }}">
+                            @if ($row['source'] === 'daily')
+                                <p class="mt-1 text-xs text-secondary-medium dark:text-ink-muted" data-test="from-daily-{{ $row['code'] }}">{{ __('ledger.monthend.from_daily', ['day' => $row['counted_on']]) }}</p>
+                            @endif
+                        </td>
                         <td class="fin-num" dir="ltr">
                             @if ($row['difference'] === null)
                                 —
