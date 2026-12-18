@@ -73,7 +73,7 @@ class OperationsHome extends Component
         return view('livewire.operations-home', [
             'sections' => $sections,
             'pendingVouchers' => $user->canOnScreen('vouchers', ScreenAction::Approve) ? Voucher::query()->where('status', VoucherStatus::PendingApproval->value)->count() : 0,
-            'approvalUrl' => route(Navigation::routeName('approval')),
+            'approvalUrl' => route(Navigation::routeName('inbox')),
         ]);
     }
 

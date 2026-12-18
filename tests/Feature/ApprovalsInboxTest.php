@@ -11,6 +11,7 @@ use App\Services\Home\ApprovalsInbox;
 use App\Services\Home\WaitingWork;
 use App\Services\Ledger\LineDraft;
 use App\Services\Ledger\PostVoucher;
+use App\Support\Navigation;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -68,6 +69,11 @@ it('lists what waits for the Financial Manager and approves it with one click, t
 it('opens for those who approve and not for the others', function () {
     $this->actingAs(aiUser(RoleId::Accountant, 'Ann'))->get(route('inbox'))->assertForbidden();
     $this->actingAs(aiUser(RoleId::GeneralManager, 'Gabriel'))->get(route('inbox'))->assertOk();
+});
+
+it('leads the old approval screen to the one place that approves', function () {
+    $this->actingAs(aiUser(RoleId::FinancialManager, 'Fatima'))->get('/entries/approval')
+        ->assertRedirect(route(Navigation::routeName('inbox')));
 });
 
 it('puts what waits for the approver first on the home page, and the projects\' money only for those who see it', function () {
