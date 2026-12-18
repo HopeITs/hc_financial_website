@@ -3,6 +3,7 @@
 use App\Enums\RoleId;
 use App\Enums\VoucherType;
 use App\Livewire\PayrollScreen;
+use App\Livewire\Salaries;
 use App\Models\GlBudgetLine;
 use App\Models\Payroll;
 use App\Models\PayrollSplit;
@@ -199,4 +200,21 @@ it('searches, filters, sorts and groups the staff list', function () {
         // Each group counts its people and adds up the pay of the active ones, per currency.
         ->assertViewHas('staffGroups', fn (array $groups): bool => array_column($groups, 'label') === ['F2F', 'SZ']
             && $groups[0]['pay'] === ['USD' => '1600.00'] && $groups[1]['pay'] === []);
+});
+
+it('sets the salary split on the payroll\'s own tab, choosing the employee from the staff register', function () {
+    prStaff();
+
+    Livewire::actingAs(prUser(RoleId::FinancialManager, 'Fadi'))->withQueryParams(['tab' => 'splits'])->test(PayrollScreen::class)
+        ->assertSeeHtml('data-test="tab-splits"')
+        ->assertSet('tab', 'splits')
+        ->assertDontSeeHtml('data-test="payrolls-table"');
+
+    $split = Livewire::actingAs(prUser(RoleId::Accountant, 'Ann'))->test(Salaries::class, ['embedded' => true])
+        ->assertSeeHtml('data-test="split-employee"')
+        ->assertSee('Joseph')
+        ->set('employeeId', '68')
+        ->assertSet('employeeName', 'Joseph');
+
+    expect($split->get('splitRows'))->toHaveCount(2);
 });

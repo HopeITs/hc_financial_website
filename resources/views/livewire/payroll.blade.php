@@ -7,14 +7,15 @@
     <x-ui.page-header :title="__('navigation.screens.payroll')" :subtitle="__('payroll.intro')" />
 
     <div class="flex gap-2" role="tablist">
-        @foreach (['payrolls', 'staff'] as $name)
+        {{-- The salary split is the payroll's third tab, for those who may see it (finance clean-up of 2026-12-18). --}}
+        @foreach ($tabs as $name)
             <x-ui.button size="sm" :tone="$tab === $name ? 'primary' : 'secondary'" wire:click="$set('tab', '{{ $name }}')" role="tab" :aria-selected="$tab === $name ? 'true' : 'false'" data-test="tab-{{ $name }}">{{ __('payroll.tabs.'.$name) }}</x-ui.button>
         @endforeach
-        {{-- The salary split is the payroll's third tab, on its own screen (finance decision of 2026-11-25). --}}
-        @can('screen', ['salaries', 'view'])
-            <x-ui.button size="sm" tone="secondary" :href="route(\App\Support\Navigation::routeName('salaries'))" wire:navigate data-test="tab-split">{{ __('navigation.screens.salaries') }}</x-ui.button>
-        @endcan
     </div>
+
+    @if ($tab === 'splits')
+        <livewire:salaries embedded :key="'payroll-splits'" />
+    @endif
 
     @if ($notice)
         <div class="rounded-lg border border-secondary-soft bg-white px-4 py-2 text-sm dark:border-line dark:bg-surface-1" role="status" data-test="notice">{{ $notice }}</div>
@@ -309,7 +310,7 @@
                 </table>
             </x-ui.scroll-table>
         </x-ui.panel>
-    @else
+    @elseif ($tab !== 'splits')
         {{-- The payrolls --}}
         @if ($canCreate)
             <x-ui.panel :title="__('payroll.new_title')" :subtitle="__('payroll.new_hint')">

@@ -199,33 +199,26 @@ it('does not let the preparer approve their own allocation', function () {
     expect(app(VoucherApprovals::class)->approve($voucher, $other)->status)->toBe(VoucherStatus::Approved);
 });
 
-it('lets the accountant open the salaries screen, propose the lines and save the voucher', function () {
+it('brings the split in force when an employee is chosen, and says when there is none', function () {
     payrollSplit();
-    $ann = payrollUser(RoleId::Accountant, 'Ann');
+    $page = Livewire::actingAs(payrollUser(RoleId::Accountant, 'Ann'))->test(Salaries::class)
+        ->set('changeDate', '2026-03-15')->set('employeeId', '7');
 
-    Livewire::actingAs($ann)->test(Salaries::class)
-        ->set('employeeId', '7')->set('month', '2026-03')->set('date', '2026-03-31')->set('amount', '1000')
-        ->set('cashAccount', '1111')
-        ->call('propose')
-        ->assertSet('lines.0.amount', '500.00')
-        ->assertSet('lines.2.amount', '200.00')
-        ->call('post')
-        ->assertSet('failures', [])
-        ->assertSee('ALC-2026-');
+    expect(collect($page->get('splitRows'))->pluck('percent')->all())->toEqualCanonicalizing(['50.00', '30.00', '20.00']);
 
-    expect(DB::table('gl_vouchers')->where('type', 'ALC')->count())->toBe(1);
+    $page->set('employeeId', '42')->assertSet('notice', __('salaries.splits.none'))
+        ->assertSet('splitRows', [['budget_line' => '', 'percent' => '']]);
 });
 
-it('shows a clear message when the employee has no split', function () {
+it('no longer types a salary voucher by hand: the payroll pays the salaries', function () {
     Livewire::actingAs(payrollUser(RoleId::Accountant, 'Ann'))->test(Salaries::class)
-        ->set('employeeId', '42')->set('month', '2026-03')->set('amount', '1000')
-        ->call('propose')
-        ->assertSet('failures', [__('salaries.problem.no_split', ['employee' => 42, 'month' => '2026-03'])]);
+        ->assertDontSeeHtml('data-test="post-allocation"')
+        ->assertDontSeeHtml('data-test="propose"');
 });
 
 it('saves a payroll split from the screen', function () {
     Livewire::actingAs(payrollUser(RoleId::Accountant, 'Ann'))->test(Salaries::class)
-        ->set('tab', 'splits')->set('employeeId', '7')->set('employeeName', 'Sara')->set('changeDate', '2026-03-01')
+        ->set('employeeId', '7')->set('employeeName', 'Sara')->set('changeDate', '2026-03-01')
         ->set('splitRows', [['budget_line' => 'F2F|Staff', 'percent' => '70'], ['budget_line' => 'SZ|Staff', 'percent' => '30']])
         ->call('saveSplit')
         ->assertSet('failures', []);
@@ -238,12 +231,14 @@ it('keeps salaries away from the roles that are not finance or head office', fun
         $this->actingAs(payrollUser($role, 'User '.$role->name))->get(route('entries.salaries'))->assertForbidden();
     }
 
-    $this->actingAs(payrollUser(RoleId::Accountant, 'Ann'))->get(route('entries.salaries'))->assertOk();
+    // Its own address leads to the payroll's split tab.
+    $this->actingAs(payrollUser(RoleId::Accountant, 'Ann'))->get(route('entries.salaries'))
+        ->assertRedirect(route('operations.payroll', ['tab' => 'splits']));
 });
 
-it('lets the financial manager view the screen but not save', function () {
+it('lets the financial manager view the split but not save it', function () {
     Livewire::actingAs(payrollUser(RoleId::FinancialManager, 'Fatima'))->test(Salaries::class)
-        ->set('employeeId', '7')->set('amount', '100')->set('cashAccount', '1111')
-        ->call('post')
+        ->set('employeeId', '7')->set('splitRows', [['budget_line' => 'F2F|Staff', 'percent' => '100']])
+        ->call('saveSplit')
         ->assertForbidden();
 });

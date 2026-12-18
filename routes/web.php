@@ -39,7 +39,6 @@ use App\Livewire\RecurringPaymentsScreen;
 use App\Livewire\ReferenceList;
 use App\Livewire\ReportsHome;
 use App\Livewire\Requests;
-use App\Livewire\Salaries;
 use App\Livewire\StaffAdvances;
 use App\Livewire\Statement;
 use App\Livewire\TreasuryTransfers;
@@ -162,7 +161,12 @@ Route::middleware('auth')->group(function () {
         $screen($report, FollowUpReport::class)->defer($defer);
     }
 
-    $screen('salaries', Salaries::class);
+    // The salary split is the payroll's third tab (finance clean-up of 2026-12-18); `salaries` stays its permission.
+    $built[] = 'salaries';
+    Route::get(Navigation::path('salaries'), fn () => redirect()->route(Navigation::routeName('payroll'), ['tab' => 'splits']))
+        ->defaults('screen', 'salaries')
+        ->middleware('screen')
+        ->name(Navigation::routeName('salaries'));
     $screen('users', Users::class);
     $screen('auditlog', AuditLog::class);
 

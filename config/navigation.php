@@ -28,7 +28,7 @@ return [
         // The day's work: requests, purchases, advances, recurring payments and project revenues. Their page and the
         // approvals waiting for the person are reached from the home page and the top bar.
         'operations' => ['inbox', 'operations', 'requests', 'purchases', 'advance', 'recurring', 'revenues'],
-        // The staff and their pay: the register of staff and contracts is the payroll's second tab.
+        // The staff and their pay: the register of staff and contracts and the salary split are the payroll's tabs.
         'people' => ['payroll', 'salaries'],
         // The treasury's daily and monthly work; "My till" first, the cashier's day in one page.
         'treasury' => ['mytill', 'treasury', 'tills', 'transfers', 'alloc', 'monthend'],
@@ -130,9 +130,10 @@ return [
      * the payment and receipt vouchers, made by the operations and the manual entry; the vouchers waiting for approval,
      * a tab of the vouchers. The old staff list, the old log, the cash balances and the monthly approvals were removed
      * with the clean-up of 2026-12-18 (the payroll's staff, the audit log and the liquidity position cover them), and the
-     * old approval screen leads to "Waiting for my approval".
+     * old approval screen leads to "Waiting for my approval". The salary split is the payroll's third tab (its own
+     * address leads there); its slug stays the permission to set the splits.
      */
-    'hidden' => ['inbox', 'operations', 'microhome', 'reports', 'single', 'receipt', 'approval'],
+    'hidden' => ['inbox', 'operations', 'microhome', 'reports', 'single', 'receipt', 'approval', 'salaries'],
 
     /*
      * Hidden screens another one fully covers: they leave the users' permission list, so nobody is given them any
