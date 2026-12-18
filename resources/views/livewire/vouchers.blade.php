@@ -350,14 +350,44 @@
 
         <section class="flex flex-col gap-3">
             <h2 class="text-base font-semibold text-secondary-dark dark:text-ink">{{ __('vouchers.attachments') }}</h2>
-            <x-ui.panel class="p-4" data-test="voucher-attachments">
+            <x-ui.panel class="flex flex-col gap-3 p-4" data-test="voucher-attachments">
+                <p class="text-xs text-secondary-medium dark:text-ink-muted">{{ __('voucher_files.attachments_hint') }}</p>
                 @forelse ($voucher->attachments as $file)
-                    <p class="flex flex-wrap items-baseline gap-2 text-sm"><span dir="ltr">{{ $file->original_name }}</span><span class="text-secondary-medium dark:text-ink-muted" dir="ltr">{{ number_format($file->size / 1024, 1) }} KB</span></p>
+                    <p class="flex flex-wrap items-center gap-2 text-sm" wire:key="file-{{ $file->id }}" data-test="attachment-{{ $file->id }}">
+                        <a href="{{ route('entries.vouchers.file', ['voucher' => $voucher->id, 'attachment' => $file->id]) }}" target="_blank" rel="noopener" class="font-medium text-primary hover:underline dark:text-brand-text" dir="ltr">{{ $file->original_name }}</a>
+                        <span class="text-secondary-medium dark:text-ink-muted" dir="ltr">{{ number_format($file->size / 1024, 1) }} KB</span>
+                        @if ($canRemoveFiles)
+                            <x-ui.button size="sm" tone="ghost" icon="trash" wire:click="removeAttachment({{ $file->id }})" wire:confirm="{{ __('voucher_files.remove_confirm') }}" :aria-label="__('voucher_files.remove')" data-test="remove-attachment-{{ $file->id }}" />
+                        @endif
+                    </p>
                 @empty
                     <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('vouchers.no_attachments') }}</p>
                 @endforelse
+
+                @if ($canAttach)
+                    <form wire:submit="attachFiles" class="flex flex-wrap items-end gap-3 border-t border-secondary-soft pt-3 dark:border-line" data-test="attach-files">
+                        <input type="file" multiple wire:model="newFiles" accept=".pdf,.jpg,.jpeg,.png" class="text-sm" aria-label="{{ __('voucher_files.choose') }}" data-test="attach-input">
+                        <x-ui.button type="submit" tone="primary" icon="paper-clip" wire:loading.attr="disabled" wire:target="newFiles,attachFiles" data-test="attach-save">{{ __('voucher_files.save') }}</x-ui.button>
+                    </form>
+                    @error('newFiles') <p class="text-sm text-status-critical">{{ $message }}</p> @enderror
+                    @error('newFiles.*') <p class="text-sm text-status-critical">{{ $message }}</p> @enderror
+                @endif
             </x-ui.panel>
         </section>
+
+        @if ($sources !== [])
+            <section class="flex flex-col gap-3" data-test="voucher-sources">
+                <h2 class="text-base font-semibold text-secondary-dark dark:text-ink">{{ __('voucher_files.sources_title') }}</h2>
+                <x-ui.panel class="flex flex-col gap-2 p-4">
+                    <p class="text-xs text-secondary-medium dark:text-ink-muted">{{ __('voucher_files.sources_hint') }}</p>
+                    <ul class="flex flex-col gap-1 text-sm">
+                        @foreach ($sources as $source)
+                            <li><a href="{{ $source['url'] }}" target="_blank" rel="noopener" class="text-primary hover:underline dark:text-brand-text">{{ $source['label'] }}</a></li>
+                        @endforeach
+                    </ul>
+                </x-ui.panel>
+            </section>
+        @endif
 
         <section class="flex flex-col gap-3">
             <h2 class="text-base font-semibold text-secondary-dark dark:text-ink">{{ __('vouchers.audit') }}</h2>

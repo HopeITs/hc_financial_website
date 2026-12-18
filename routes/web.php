@@ -7,6 +7,7 @@ use App\Http\Controllers\PurchasePrintController;
 use App\Http\Controllers\PurchaseQuoteController;
 use App\Http\Controllers\RequestQuoteController;
 use App\Http\Controllers\SwitchLocaleController;
+use App\Http\Controllers\VoucherAttachmentController;
 use App\Http\Controllers\VoucherPrintController;
 use App\Livewire\ApprovalsInboxScreen;
 use App\Livewire\AuditLog;
@@ -83,6 +84,8 @@ Route::middleware('auth')->group(function () {
     Route::get('entries/vouchers/new', VoucherBuilder::class)->defaults('screen', 'vouchers')->middleware('screen:vouchers,create')->name('entries.vouchers.create');
     Route::get('entries/vouchers/{voucher}/edit', VoucherBuilder::class)->defaults('screen', 'vouchers')->middleware('screen:vouchers,create')->name('entries.vouchers.edit');
     Route::get('entries/vouchers/{voucher}/print', VoucherPrintController::class)->defaults('screen', 'vouchers')->middleware('screen')->name('entries.vouchers.print');
+    // A file kept with a voucher, opened in the browser (finance request of 2026-12-18).
+    Route::get('entries/vouchers/{voucher}/files/{attachment}', VoucherAttachmentController::class)->whereNumber('attachment')->defaults('screen', 'vouchers')->middleware('screen')->name('entries.vouchers.file');
     $screen('vouchers', Vouchers::class);
 
     // The payment and receipt vouchers (finance design of 2026-11-19) take the place of Operations: the payment keeps the

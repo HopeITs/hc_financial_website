@@ -8,6 +8,8 @@ use App\Enums\VoucherType;
 use App\Livewire\Concerns\HasMonthFilter;
 use App\Models\User;
 use App\Models\Voucher;
+use App\Models\VoucherAttachment;
+use App\Models\VoucherAudit;
 use App\Models\VoucherBudgetDecision;
 use App\Services\Budget\BudgetControl;
 use App\Services\Budget\BudgetDecisionException;
@@ -15,8 +17,10 @@ use App\Services\Ledger\LedgerRuleException;
 use App\Services\Ledger\PendingVoucherChanges;
 use App\Services\Ledger\ReverseVoucher;
 use App\Services\Ledger\VoucherApprovals;
+use App\Services\Ledger\VoucherAttachments;
 use App\Services\Ledger\VoucherDocuments;
 use App\Services\Ledger\VoucherExport;
+use App\Services\Ledger\VoucherSourceDocuments;
 use App\Support\Money;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,11 +28,16 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /**
  * The vouchers: a list with type, status, date and search filters, and one voucher with its lines, attachments and
@@ -39,6 +48,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class Vouchers extends Component
 {
     use HasMonthFilter;
+    use WithFileUploads;
     use WithPagination;
 
     public const PER_PAGE = 25;
@@ -276,6 +286,68 @@ class Vouchers extends Component
         }
     }
 
+    /** @var array<int, TemporaryUploadedFile> files chosen to keep with the voucher shown */
+    public array $newFiles = [];
+
+    /**
+     * Keeps files with the voucher shown, whatever its state (finance request of 2026-12-18: the invoice, the receipt or
+     * the signed paper of every movement): a file changes no amount, so an approved voucher takes one too. Each file
+     * goes to the voucher's history.
+     */
+    public function attachFiles(VoucherAttachments $attachments): void
+    {
+        Gate::authorize('screen', ['vouchers', 'create']);
+        $voucher = $this->shownVoucher();
+        abort_if($voucher->status === VoucherStatus::Replaced, 403);
+        $this->validate($attachments->rules('newFiles'), $attachments->messages('newFiles'));
+
+        if ($this->newFiles === []) {
+            return;
+        }
+
+        $by = (int) $this->user()->getAuthIdentifier();
+        $stored = [];
+
+        try {
+            DB::transaction(function () use ($attachments, $voucher, $by, &$stored) {
+                $stored = $attachments->store($voucher->id, $this->newFiles, $by);
+                foreach ($this->newFiles as $file) {
+                    VoucherAudit::query()->create([
+                        'voucher_id' => $voucher->id, 'action' => 'attach', 'field' => 'attachment',
+                        'new_value' => Str::limit(basename($file->getClientOriginalName()), 250, ''), 'changed_by' => $by,
+                    ]);
+                }
+            });
+        } catch (Throwable $e) {
+            $attachments->forget($stored);
+
+            throw $e;
+        }
+
+        $this->notice = trans_choice('voucher_files.attached', count($this->newFiles), ['count' => count($this->newFiles)]);
+        $this->newFiles = [];
+    }
+
+    /** Takes a file off a voucher still waiting for approval; an approved voucher keeps its papers. */
+    public function removeAttachment(int $id): void
+    {
+        Gate::authorize('screen', ['vouchers', 'create']);
+        $voucher = $this->shownVoucher();
+        abort_unless($voucher->status === VoucherStatus::PendingApproval && ! $voucher->trashed(), 403);
+        $file = VoucherAttachment::query()->where('voucher_id', $voucher->id)->findOrFail($id);
+
+        DB::transaction(function () use ($file, $voucher) {
+            VoucherAudit::query()->create([
+                'voucher_id' => $voucher->id, 'action' => 'detach', 'field' => 'attachment',
+                'old_value' => $file->original_name, 'changed_by' => (int) $this->user()->getAuthIdentifier(),
+            ]);
+            $file->delete();
+        });
+        Storage::disk('local')->delete($file->stored_path);
+
+        $this->notice = __('voucher_files.removed', ['name' => $file->original_name]);
+    }
+
     private function shownVoucher(): Voucher
     {
         $voucher = $this->number !== null ? Voucher::withTrashed()->find($this->number) : null;
@@ -416,6 +488,10 @@ class Vouchers extends Component
             'canReverse' => $user instanceof User && $user->canOnScreen('vouchers', ScreenAction::Create) && app(ReverseVoucher::class)->problem($voucher) === null,
             'canChange' => $user instanceof User && app(PendingVoucherChanges::class)->problem($voucher, $user) === null,
             'reversedBy' => Voucher::query()->where('reverses_id', $voucher->id)->value('id'),
+            // Files kept with the voucher (2026-12-18): added to any voucher that stands, taken off while it waits.
+            'canAttach' => $user instanceof User && $user->canOnScreen('vouchers', ScreenAction::Create) && $voucher->status !== VoucherStatus::Replaced,
+            'canRemoveFiles' => $pending && $user instanceof User && $user->canOnScreen('vouchers', ScreenAction::Create),
+            'sources' => $user instanceof User ? app(VoucherSourceDocuments::class)->for($voucher, $user) : [],
             'rejection' => $rejection,
             ...$this->budgetDetail($voucher, $pending, $user instanceof User ? $user : null),
             'totalDebit' => $voucher->lines->reduce(fn (string $sum, $line) => bcadd($sum, Money::normalize($line->debit_usd), 2), Money::zero()),
