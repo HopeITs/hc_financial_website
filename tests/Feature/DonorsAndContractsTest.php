@@ -19,6 +19,7 @@ use App\Models\WebUserRole;
 use App\Support\Navigation;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -223,6 +224,8 @@ it('deletes an instalment and numbers the others again, but not one with a recei
         ->and(ContractAudit::query()->where('action', ContractAudit::INSTALMENT_REMOVED)->exists())->toBeTrue();
 
     $kept = $contract->instalments()->orderBy('number')->first();
+    // The receipt's voucher itself does not matter here, only that the instalment has one.
+    DB::statement('PRAGMA foreign_keys = OFF');
     ContractReceipt::query()->create(['contract_id' => $contract->id, 'instalment_id' => $kept->id, 'voucher_id' => 'CRV-2026-0001', 'amount' => '1', 'amount_usd' => '1', 'linked_by' => 1]);
 
     Livewire::actingAs(dcUser(RoleId::Accountant, 'Ann2'))->test(ContractPage::class, ['contract' => $contract])
@@ -384,9 +387,10 @@ it('shows a project manager only the contracts of their projects', function () {
     ]);
     ContractProject::query()->create(['contract_id' => $other->id, 'project_code' => 'SZ', 'amount' => '1000']);
 
-    expect(Contract::query()->visibleTo([10])->pluck('number')->all())->toBe(['CON-2026-001'])
-        ->and(Contract::query()->visibleTo([20])->orderBy('number')->pluck('number')->all())->toBe(['CON-2026-001', 'CON-2026-002'])
-        ->and(Contract::query()->visibleTo([99])->count())->toBe(0)
+    // The scope takes the project codes the person may see (F2F and SZ share the first agreement, SZ the second).
+    expect(Contract::query()->visibleTo(['F2F'])->pluck('number')->all())->toBe(['CON-2026-001'])
+        ->and(Contract::query()->visibleTo(['SZ'])->orderBy('number')->pluck('number')->all())->toBe(['CON-2026-001', 'CON-2026-002'])
+        ->and(Contract::query()->visibleTo(['NOPE'])->count())->toBe(0)
         ->and(Contract::query()->visibleTo(null)->count())->toBe(2);
 });
 

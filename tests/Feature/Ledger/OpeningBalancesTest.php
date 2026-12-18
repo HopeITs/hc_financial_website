@@ -58,11 +58,12 @@ it('writes each row as an entry between its two accounts, so the voucher balance
 
     $netLines = collect($built->draft->lines)->filter(fn ($line) => str_starts_with($line->accountCode, '3'))
         ->map(fn ($line) => [$line->accountCode, $line->projectCode, $line->debitUsd, $line->creditUsd])->values()->all();
+    // The other side of each line is a zero, written as one.
     expect($netLines)->toBe([
-        ['3101', 'GEN-ALP-USD', null, '5000.00'],
-        ['3101', 'GEN-ALP-SYP', null, '1000.00'],
-        ['3201', 'F2F', null, '1000.00'],
-        ['3201', 'F2F', '200.00', null],
+        ['3101', 'GEN-ALP-USD', '0.00', '5000.00'],
+        ['3101', 'GEN-ALP-SYP', '0.00', '1000.00'],
+        ['3201', 'F2F', '0.00', '1000.00'],
+        ['3201', 'F2F', '200.00', '0.00'],
     ]);
 
     $voucher = app(PostVoucher::class)->post($built->draft);
@@ -143,12 +144,13 @@ it('says what is wrong with a line', function () {
     ]);
 });
 
-it('lets Head Office save the opening voucher from the screen, and keeps the accountant out', function () {
+it('lets Head Office save the opening voucher from the screen, and keeps the cashier out', function () {
     $head = User::query()->findOrFail(createFinanceUser('Hadi', 'secret pass', RoleId::HeadOffice->name, RoleId::HeadOffice->value));
-    $accountant = User::query()->findOrFail(createFinanceUser('Ann', 'secret pass', RoleId::Accountant->name, RoleId::Accountant->value));
+    // The accountant prepares the opening balances too (finance decision of 2026-12-13); the cashier does not.
+    $cashier = User::query()->findOrFail(createFinanceUser('Carl', 'secret pass', RoleId::Cashier->name, RoleId::Cashier->value));
 
     $this->actingAs($head)->get(route(Navigation::routeName('opening')))->assertOk()->assertSeeHtml('data-test="opening-rows"');
-    $this->actingAs($accountant)->get(route(Navigation::routeName('opening')))->assertForbidden();
+    $this->actingAs($cashier)->get(route(Navigation::routeName('opening')))->assertForbidden();
 
     Livewire::actingAs($head)->test(OpeningScreen::class)
         ->assertSet('city', 'Aleppo')

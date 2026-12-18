@@ -67,8 +67,8 @@ it('lists what waits for the Financial Manager and approves it with one click, t
 });
 
 it('opens for those who approve and not for the others', function () {
-    $this->actingAs(aiUser(RoleId::Accountant, 'Ann'))->get(route('inbox'))->assertForbidden();
-    $this->actingAs(aiUser(RoleId::GeneralManager, 'Gabriel'))->get(route('inbox'))->assertOk();
+    $this->actingAs(aiUser(RoleId::Accountant, 'Ann'))->get(route(Navigation::routeName('inbox')))->assertForbidden();
+    $this->actingAs(aiUser(RoleId::GeneralManager, 'Gabriel'))->get(route(Navigation::routeName('inbox')))->assertOk();
 });
 
 it('leads the old approval screen to the one place that approves', function () {

@@ -250,7 +250,8 @@ it('answers from the program\'s guide when there is no API key', function () {
         ->set('question', 'كيف بعمل رواتب الشهر؟')
         ->call('send')
         ->assertSet('question', '')
-        ->assertSee(__('assistant_guide.topics.payroll.title'))
+        // The answer is markdown: its apostrophe is written as it is, not as &#039;.
+        ->assertSee(__('assistant_guide.topics.payroll.title'), false)
         ->assertSee(__('assistant_guide.open', ['screen' => __('navigation.screens.payroll')]))
         ->call('askTopic', 'quotes')
         ->assertSee(__('assistant_guide.topics.quotes.title'))

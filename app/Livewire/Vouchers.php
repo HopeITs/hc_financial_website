@@ -309,6 +309,9 @@ class Vouchers extends Component
             return;
         }
 
+        // The reason is there now: the message asking for it goes.
+        $this->resetErrorBag('deleteReason');
+
         try {
             $changes->delete($voucher, $this->user(), $this->deleteReason);
         } catch (LedgerRuleException $e) {

@@ -133,7 +133,8 @@ it('shows which check fails and why, with the row number, when the voucher is ou
 });
 
 it('numbers a message by the row you see even when blank rows come before it', function () {
-    builderPage()->call('addLine')->set('lines.2.account', '1111')->set('lines.2.amount', '10')->assertSee('Line 3:');
+    // 4001 needs a project, so its row has a message of its own.
+    builderPage()->call('addLine')->set('lines.2.account', '4001')->set('lines.2.side', 'credit')->set('lines.2.amount', '10')->assertSee('Line 3: Account 4001 needs: Project.');
 });
 
 it('warns about spending after the project end date and about a budget line spent past its limit, and still lets you save', function () {

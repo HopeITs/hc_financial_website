@@ -136,8 +136,13 @@ abstract class CashVoucherForm extends Component
     }
 
     /** A new project clears the budget line; a budget line brings its project and its account from the chart. */
-    public function updatedLines(mixed $value, string $key): void
+    public function updatedLines(mixed $value, ?string $key = null): void
     {
+        // The whole list set at once (cleared, or filled from a request) has no one field to follow.
+        if ($key === null) {
+            return;
+        }
+
         [$index, $field] = array_pad(explode('.', $key, 2), 2, '');
         $index = (int) $index;
 

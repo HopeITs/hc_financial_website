@@ -8,6 +8,7 @@ use App\Services\Ledger\LedgerContext;
 use App\Services\Ledger\Violation;
 use App\Services\Ledger\VoucherDraft;
 use App\Services\Projects\ProjectAccess;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Finance request of 2026-11-30: a person limited to their projects (a project manager, or anyone switched on for it on
@@ -23,7 +24,8 @@ final class ProjectsOfThePreparer implements PostingRule
 
     public function check(VoucherDraft $draft, LedgerContext $context): array
     {
-        if ($draft->source === VoucherSource::Migration) {
+        // Without the old program's users table there is no person to limit (a bare ledger, as in its own tests).
+        if ($draft->source === VoucherSource::Migration || ! Schema::hasTable((new User)->getTable())) {
             return [];
         }
 

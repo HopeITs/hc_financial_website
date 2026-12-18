@@ -116,17 +116,23 @@ class CashCounts
         /** @var numeric-string $amount */
         $book = $this->book->balances($day)[$code]['orig'] ?? Money::zero();
 
-        return CashCount::query()->updateOrCreate(
-            ['day' => $day->toDateString(), 'account_code' => $code],
-            [
-                'book' => $book,
-                'counted' => $amount,
-                'difference' => bcsub($amount, $book, 2),
-                'explanation' => trim($explanation) ?: null,
-                'voucher_id' => null,
-                'counted_by' => (int) $by->getKey(),
-            ],
-        );
+        $values = [
+            'book' => $book,
+            'counted' => $amount,
+            'difference' => bcsub($amount, $book, 2),
+            'explanation' => trim($explanation) ?: null,
+            'voucher_id' => null,
+            'counted_by' => (int) $by->getKey(),
+        ];
+
+        // The day's count found by its date (whatever time the database keeps with it) is changed, never doubled.
+        if ($existing !== null) {
+            $existing->update($values);
+
+            return $existing;
+        }
+
+        return CashCount::query()->create(['day' => $day->toDateString(), 'account_code' => $code] + $values);
     }
 
     /**

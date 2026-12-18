@@ -74,7 +74,6 @@ it('needs a written explanation for a difference', function () {
 });
 
 it('takes a safe\'s last daily count of the month without typing it again', function () {
-    (require database_path('migrations/2026_11_20_100000_create_gl_cash_counts_and_revaluations_tables.php'))->up();
     CashCount::query()->create(['day' => '2026-03-20', 'account_code' => '1111', 'book' => 100, 'counted' => 90, 'difference' => -10, 'explanation' => 'Old count', 'counted_by' => 9]);
     CashCount::query()->create(['day' => '2026-03-31', 'account_code' => '1111', 'book' => 100, 'counted' => 100, 'difference' => 0, 'counted_by' => 9]);
 
@@ -92,7 +91,6 @@ it('takes a safe\'s last daily count of the month without typing it again', func
 });
 
 it('leaves out a daily count the account moved after', function () {
-    (require database_path('migrations/2026_11_20_100000_create_gl_cash_counts_and_revaluations_tables.php'))->up();
     ledgerApprovedVoucher(['date' => CarbonImmutable::parse('2026-03-25')], [
         new LineDraft('1111', 'USD', debit: 5, projectCode: 'F2F', fundSource: FundSource::DonorGrant),
         new LineDraft('4001', 'USD', credit: 5, projectCode: 'F2F'),
