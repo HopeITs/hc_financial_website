@@ -7,6 +7,7 @@ use App\Livewire\ApprovalsInboxScreen;
 use App\Livewire\Home;
 use App\Models\User;
 use App\Models\Voucher;
+use App\Models\WebUserRole;
 use App\Services\Home\ApprovalsInbox;
 use App\Services\Home\WaitingWork;
 use App\Services\Ledger\LineDraft;
@@ -32,7 +33,15 @@ beforeEach(function () {
 
 function aiUser(RoleId $role, string $name): User
 {
-    return User::query()->findOrFail(createFinanceUser($name, 'secret pass', $role->name, $role->value));
+    // A role of the web only (the General Manager) is given on top of a plain employee of the old program.
+    $legacy = $role->isWebOnly() ? RoleId::Employee : $role;
+    $id = createFinanceUser($name, 'secret pass', $legacy->name, $legacy->value);
+
+    if ($role->isWebOnly()) {
+        WebUserRole::query()->create(['user_id' => $id, 'role_id' => $role->value]);
+    }
+
+    return User::query()->findOrFail($id);
 }
 
 function aiVoucher(User $by): Voucher

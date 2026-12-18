@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     createFinanceSchema();
+    (require database_path('migrations/2026_10_24_110000_add_request_and_transfer_columns_to_gl_vouchers.php'))->up();
     seedChartWithTestProjects();
     $this->userId = createFinanceUser('Ann', 'secret pass', 'Accountant', 4);
     giveProjects($this->userId, ['F2F', 'GEN-ALP-USD']);

@@ -20,8 +20,10 @@ beforeEach(fn () => createLedgerSchema());
 function invalidDraft(): VoucherDraft
 {
     return ledgerReceipt(lines: [
+        // Out of balance (rule 4), and 4001 without the project it needs (rule 5): a cash account needs no tag since
+        // the opening balances without a project (2026-11-30).
         new LineDraft('1111', 'USD', debit: 100),
-        new LineDraft('4001', 'USD', credit: 90, projectCode: 'F2F'),
+        new LineDraft('4001', 'USD', credit: 90),
     ]);
 }
 

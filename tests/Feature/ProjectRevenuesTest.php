@@ -19,6 +19,7 @@ use Livewire\Livewire;
 beforeEach(function () {
     createFinanceSchema();
     seedChartWithTestProjects();
+    (require database_path('migrations/2026_10_24_110000_add_request_and_transfer_columns_to_gl_vouchers.php'))->up();
     (require database_path('migrations/2026_11_25_110000_create_project_revenues.php'))->up();
     (require database_path('migrations/2026_12_01_090000_add_point_of_sale_to_project_revenues.php'))->up();
     (require database_path('migrations/2026_12_02_090000_add_orders_to_point_of_sale.php'))->up();

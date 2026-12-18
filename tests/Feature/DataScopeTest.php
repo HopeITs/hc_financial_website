@@ -25,6 +25,7 @@ beforeEach(function () {
     config(['finance.scoped_roles' => ['ProjectManager', 'FinancialManager']]);
     createFinanceSchema();
     createLegacyHomeSchema();
+    (require database_path('migrations/2026_10_24_110000_add_request_and_transfer_columns_to_gl_vouchers.php'))->up();
     seedChartWithTestProjects();
 });
 
