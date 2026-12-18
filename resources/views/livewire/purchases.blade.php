@@ -105,13 +105,13 @@
                 <x-ui.form-section :title="__('purchases.request_title')" :hint="__('purchases.request_hint')">
                     <fieldset @disabled(! $editable || ! $canEdit) class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <div class="sm:col-span-2">
-                            <x-ui.form-select wire:model.live="form.request" :label="__('purchases.from_request')" :help="__('purchases.from_request_help')" :disabled="$current !== null" required data-test="f-request">
+                            <x-ui.form-select wire:model.live="form.project" :label="__('purchases.project')" :help="$current?->request_id ? __('purchases.linked_request', ['number' => $current->request_id]) : __('purchases.project_help')" :disabled="$current !== null" required data-test="f-project">
                                 <option value="">{{ __('purchases.choose') }}</option>
-                                @foreach ($requests as $id => $label)
-                                    <option value="{{ $id }}">{{ $label }}</option>
+                                @foreach ($projects as $code => $label)
+                                    <option value="{{ $code }}">{{ $label }}</option>
                                 @endforeach
-                                @if ($current !== null && ! isset($requests[$current->request_id]))
-                                    <option value="{{ $current->request_id }}">#{{ $current->request_id }} · {{ $current->project_code }}</option>
+                                @if ($current !== null && ! isset($projects[$current->project_code]))
+                                    <option value="{{ $current->project_code }}">{{ $current->project_code }}</option>
                                 @endif
                             </x-ui.form-select>
                         </div>
@@ -345,6 +345,9 @@
                                     <option value="yes">{{ __('purchases.accepted_yes') }}</option>
                                     <option value="no">{{ __('purchases.accepted_no') }}</option>
                                 </x-ui.form-select>
+                                <div class="sm:col-span-2">
+                                    <x-ui.form-input wire:model="receipt.difference_reason" :label="__('purchases.difference_reason')" :help="__('purchases.difference_reason_help')" data-test="r-difference-reason" />
+                                </div>
                                 <div class="sm:col-span-2">
                                     <x-ui.form-input wire:model="receipt.remarks" :label="__('purchases.remarks')" />
                                 </div>

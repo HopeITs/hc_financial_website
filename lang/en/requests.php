@@ -15,7 +15,7 @@ return [
     'types' => ['monthly' => 'Monthly', 'extra' => 'Extra', 'purchase' => 'Purchase', 'salary' => 'Salary'],
     'category_label' => 'Needs quotes',
     'no_category' => 'Routine (no quotes)',
-    'category_help' => 'Large maintenance, fixed assets and electronics need 2 or 3 price quotes before submitting.',
+    'category_help' => 'Large maintenance, fixed assets and electronics are bought with a purchase file on the Purchases screen, where the quotes are gathered.',
     'category' => ['maintenance' => 'Large maintenance', 'fixed_assets' => 'Fixed assets', 'electronics' => 'Electronics'],
     'description' => 'Description',
     'no_description' => 'No description',

@@ -8,12 +8,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
- * A purchase file (finance request of 2026-11-24): one purchase of an approved request, from the suppliers' quotes to
+ * A purchase file (finance request of 2026-11-24): one purchase of a project, its own request since 2026-12-11, from the suppliers' quotes to
  * the payment, on the forms of the organisation's procurement process. Its number is its id: the RFQ, the bid
  * analysis, the PO, the GRN or SRN and the RDP carry it.
  *
  * @property int $id
- * @property int $request_id
+ * @property int|null $request_id none until the purchase order of a file opened on its own is approved (2026-12-11)
  * @property string $project_code
  * @property string $stage self::SOURCING, SUBMITTED, ORDERED, RECEIVED, PAID or CANCELLED
  * @property string $kind self::GOODS or self::SERVICE
@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $invoice_number
  * @property Carbon|null $invoice_date
  * @property string|null $invoice_amount
+ * @property string|null $invoice_difference_reason why the invoice differs from the order (up to 10 %)
  * @property bool|null $accepted
  * @property string|null $receipt_remarks
  * @property string|null $payment_method self::CASH or self::ADVANCE
@@ -75,7 +76,7 @@ class Purchase extends Model
     protected $fillable = [
         'request_id', 'project_code', 'stage', 'kind', 'title', 'location', 'delivery_place', 'needed_by', 'currency',
         'awarded_quote_id', 'award_reason', 'ordered_on', 'other_charges', 'approvals', 'approved_at', 'return_reason',
-        'received_on', 'receiving_location', 'invoice_number', 'invoice_date', 'invoice_amount', 'accepted', 'receipt_remarks',
+        'received_on', 'receiving_location', 'invoice_number', 'invoice_date', 'invoice_amount', 'invoice_difference_reason', 'accepted', 'receipt_remarks',
         'payment_method', 'voucher_id', 'created_by',
     ];
 

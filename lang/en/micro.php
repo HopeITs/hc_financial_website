@@ -95,7 +95,7 @@ return [
     'remove_quote' => 'Remove the quote',
     'remove_quote_confirm' => 'Remove this quote?',
     'order_title' => 'Payment order',
-    'order_hint' => 'Approved in turn by the Program Manager, the Financial Manager and, above 2,000 USD, the General Manager. No voucher until it is approved.',
+    'order_hint' => 'Approved in turn by the Program Manager, then the Financial Manager. No voucher until it is approved.',
     'order_total' => 'Amount of the order',
     'usd_value' => 'In dollars',
     'approved_by' => ':role: :name (:at)',

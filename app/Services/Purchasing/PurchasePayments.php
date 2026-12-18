@@ -41,7 +41,9 @@ class PurchasePayments
     }
 
     /**
-     * What the file's payment voucher holds, one line per item at the awarded price and the other charges.
+     * What the file's payment voucher holds, one line per item at the awarded price and the other charges. When the
+     * invoice differs from the order (up to 10 %, with its reason), the difference is a line of its own on the first
+     * item's budget line when it costs more, and comes off the largest line when it costs less.
      *
      * @return list<array{project: string, budget_line: string, account: string, description: string, amount: string}>
      */
@@ -58,6 +60,20 @@ class PurchasePayments
 
         if ($rows !== [] && bccomp(Money::normalize($purchase->other_charges), '0', 2) === 1) {
             $rows[] = [...$rows[0], 'description' => __('purchases.other_charges'), 'amount' => Money::normalize($purchase->other_charges)];
+        }
+
+        $difference = $rows === [] || $purchase->invoice_amount === null ? Money::zero() : bcsub(Money::normalize($purchase->invoice_amount), $this->files->orderTotal($purchase), 2);
+
+        if (bccomp($difference, '0', 2) === 1) {
+            $rows[] = [...$rows[0], 'description' => __('purchases.invoice_difference', ['reason' => (string) $purchase->invoice_difference_reason]), 'amount' => $difference];
+        } elseif (bccomp($difference, '0', 2) === -1) {
+            $largest = 0;
+            foreach ($rows as $index => $row) {
+                if (bccomp($row['amount'], $rows[$largest]['amount'], 2) === 1) {
+                    $largest = $index;
+                }
+            }
+            $rows[$largest]['amount'] = bcadd($rows[$largest]['amount'], $difference, 2);
         }
 
         return $rows;
@@ -79,8 +95,9 @@ class PurchasePayments
             $problems[] = __('purchases.problem.stage');
         } elseif ($purchase->accepted !== true) {
             $problems[] = __('purchases.problem.not_accepted');
-        } elseif (bccomp(Money::normalize($purchase->invoice_amount), $this->files->orderTotal($purchase), 2) !== 0) {
-            $problems[] = __('purchases.problem.invoice_differs', ['invoice' => Money::normalize($purchase->invoice_amount), 'order' => $this->files->orderTotal($purchase)]);
+        } else {
+            // Up to 10 % from the order with its reason (finance decision of 2026-12-11); the reason is given at receipt.
+            $problems = [...$problems, ...$this->files->invoiceDifferenceProblems($purchase, Money::normalize($purchase->invoice_amount), $purchase->invoice_difference_reason)];
         }
 
         if (! in_array($form['method'], [Purchase::CASH, Purchase::ADVANCE], true)) {
