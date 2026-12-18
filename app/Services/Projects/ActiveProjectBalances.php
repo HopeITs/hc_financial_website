@@ -4,9 +4,9 @@ namespace App\Services\Projects;
 
 use App\Data\ProjectCash;
 use App\Models\GlProject;
+use App\Services\Ledger\ProjectBalances;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 /**
  * The cash each active project holds, for the home page, read from the ledger's approved vouchers (finance decision
@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\DB;
  */
 class ActiveProjectBalances
 {
+    public function __construct(private readonly ProjectBalances $balances) {}
+
     /**
      * The active projects with their cash, by name; only one city's when given.
      *
@@ -64,39 +66,24 @@ class ActiveProjectBalances
     }
 
     /**
-     * The cash of every project from the approved vouchers: project => SYP and USD as entered, any other currency in dollars.
+     * The cash of every project from the approved vouchers (ProjectBalances::totals, the one source of the project
+     * balances): project => SYP and USD as entered, any other currency in dollars.
      *
      * @return array<string, array<string, string>>
      */
     private function cash(): array
     {
-        $rows = DB::table('gl_voucher_lines as l')
-            ->join('gl_vouchers as v', 'v.id', '=', 'l.voucher_id')
-            ->join('gl_accounts as a', 'a.code', '=', 'l.account_code')
-            ->where('v.status', 'approved')
-            ->whereNull('v.deleted_at')
-            ->where('a.is_cash', true)
-            ->whereNotNull('l.project_code')
-            ->groupBy('l.project_code', 'l.currency')
-            ->selectRaw('l.project_code, l.currency, sum(l.debit_orig) - sum(l.credit_orig) as orig, sum(l.debit_usd) - sum(l.credit_usd) as usd')
-            ->get();
-
         $cash = [];
-        foreach ($rows as $row) {
-            $code = (string) $row->project_code;
-            if (in_array($row->currency, ['SYP', 'USD'], true)) {
-                $cash[$code][$row->currency] = bcadd($cash[$code][$row->currency] ?? '0.00', $this->money($row->orig), 2);
-            } else {
-                $cash[$code]['other_usd'] = bcadd($cash[$code]['other_usd'] ?? '0.00', $this->money($row->usd), 2);
+        foreach ($this->balances->totals() as $code => $totals) {
+            foreach ($totals['cash'] as $currency => $amount) {
+                if (in_array($currency, ['SYP', 'USD'], true)) {
+                    $cash[(string) $code][$currency] = $amount;
+                } else {
+                    $cash[(string) $code]['other_usd'] = bcadd($cash[(string) $code]['other_usd'] ?? '0.00', $totals['cash_usd'][$currency], 2);
+                }
             }
         }
 
         return $cash;
-    }
-
-    /** @return numeric-string */
-    private function money(mixed $value): string
-    {
-        return is_numeric($value) ? bcadd((string) $value, '0', 2) : '0.00';
     }
 }
