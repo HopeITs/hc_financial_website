@@ -14,7 +14,6 @@ use App\Livewire\Chart;
 use App\Livewire\CurrencySettings;
 use App\Livewire\DailyCashCount;
 use App\Livewire\DonorFinancialReport;
-use App\Livewire\DonorReportScreen;
 use App\Livewire\ExchangeRates;
 use App\Livewire\FinancialStatements;
 use App\Livewire\FollowUpReport;
@@ -153,7 +152,13 @@ Route::middleware('auth')->group(function () {
     $screen('tb', TrialBalance::class)->defer($defer);
     $screen('statement', Statement::class)->defer($defer);
     $screen('statements', FinancialStatements::class)->defer($defer);
-    $screen('rdonor', DonorReportScreen::class)->defer($defer);
+    // One donor report (finance clean-up of 2026-12-18): the old one leads to the donor's financial reports, on the
+    // same project.
+    $built[] = 'rdonor';
+    Route::get(Navigation::path('rdonor'), fn (Request $request) => redirect()->route(Navigation::routeName('rdonorfin'), array_filter(['project' => (string) $request->query('project', '')])))
+        ->defaults('screen', 'rdonor')
+        ->middleware('screen')
+        ->name(Navigation::routeName('rdonor'));
     // The donor's financial reports of a project by period (finance request of 2026-11-26).
     $screen('rdonorfin', DonorFinancialReport::class);
 

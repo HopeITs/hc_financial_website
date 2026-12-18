@@ -62,6 +62,8 @@ return [
         'closing' => 'Closing balance',
         'receipts' => 'Donor instalments in the period',
         'rate' => 'Real rate of the period\'s instalments: :rate USD per :currency',
+        'eur' => 'Euros sent',
+        'eur_rate' => 'Euro rate',
     ],
     'info' => [
         'item' => 'Item',
@@ -107,6 +109,7 @@ return [
     'no_projects_hint' => 'The donor projects you follow show here.',
     'no_lines' => 'This project has no budget lines.',
     'no_expenses' => 'No expenses in this period.',
+    'ended' => 'The funding period has ended: spending after its end date may not be accepted by the donor.',
     'no_receipts' => 'No donor instalments in this period.',
 
     // The monthly financial report on the finance form (2026-11-28): budget against actual in dollars.

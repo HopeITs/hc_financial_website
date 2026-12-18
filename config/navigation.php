@@ -131,9 +131,9 @@ return [
      * a tab of the vouchers. The old staff list, the old log, the cash balances and the monthly approvals were removed
      * with the clean-up of 2026-12-18 (the payroll's staff, the audit log and the liquidity position cover them), and the
      * old approval screen leads to "Waiting for my approval". The salary split is the payroll's third tab (its own
-     * address leads there); its slug stays the permission to set the splits.
+     * address leads there); its slug stays the permission to set the splits. The old donor report leads to the donor's financial reports.
      */
-    'hidden' => ['inbox', 'operations', 'microhome', 'reports', 'single', 'receipt', 'approval', 'salaries'],
+    'hidden' => ['inbox', 'operations', 'microhome', 'reports', 'single', 'receipt', 'approval', 'salaries', 'rdonor'],
 
     /*
      * Hidden screens another one fully covers: they leave the users' permission list, so nobody is given them any

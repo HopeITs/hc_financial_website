@@ -273,7 +273,10 @@ class DonorFinancialReport extends Component
             [$t('funds.spent'), $funds['spent']['donor'], $funds['spent']['usd']],
             [$t('funds.closing'), $funds['closing']['donor'], $funds['closing']['usd']],
         ];
-        $receiptRows = array_map(fn (array $receipt): array => [$receipt['date'], $receipt['voucher'], $receipt['description'], $receipt['donor'], $receipt['usd']], $funds['receipts']);
+        // The euros sent and their rate, when an instalment came in euros (finance clean-up of 2026-12-18).
+        $inEuros = collect($funds['receipts'])->contains(fn (array $receipt): bool => $receipt['eur'] !== null);
+        $receiptRows = array_map(fn (array $receipt): array => [$receipt['date'], $receipt['voucher'], $receipt['description'], $receipt['donor'], $receipt['usd'],
+            ...($inEuros ? [$receipt['eur'] ?? '', $receipt['eur_rate'] ?? ''] : [])], $funds['receipts']);
 
         return [
             ['title' => $t('tabs.info'), 'sheet' => $t('sheets.info'), 'lines' => [], 'sections' => [
@@ -290,7 +293,7 @@ class DonorFinancialReport extends Component
             ]],
             ['title' => $t('tabs.funds'), 'sheet' => $t('sheets.funds'), 'lines' => [...$heading, ...($funds['rate'] !== null ? [$t('funds.rate', ['currency' => $currency, 'rate' => $funds['rate']])] : [])], 'sections' => [
                 [$t('tabs.funds'), ['', $currency, 'USD'], $fundRows, true],
-                [$t('funds.receipts'), [$t('col.date'), $t('col.voucher'), $t('col.description'), $currency, 'USD'], $receiptRows, false],
+                [$t('funds.receipts'), [$t('col.date'), $t('col.voucher'), $t('col.description'), $currency, 'USD', ...($inEuros ? [$t('funds.eur'), $t('funds.eur_rate')] : [])], $receiptRows, false],
             ]],
         ];
     }
