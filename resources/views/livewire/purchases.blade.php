@@ -73,7 +73,7 @@
                     @if ($current !== null)
                         <span class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('purchases.print') }}:</span>
                         @foreach ($forms as $printForm)
-                            <a href="{{ route('entries.purchases.print', ['purchase' => $current->id, 'form' => $printForm]) }}" target="_blank" rel="noopener" class="text-sm underline" data-test="print-{{ $printForm }}">{{ __('purchases.forms.'.$printForm) }}</a>
+                            <a href="{{ route('operations.purchases.print', ['purchase' => $current->id, 'form' => $printForm]) }}" target="_blank" rel="noopener" class="text-sm underline" data-test="print-{{ $printForm }}">{{ __('purchases.forms.'.$printForm) }}</a>
                         @endforeach
                     @endif
                     <div class="ms-auto"><x-ui.button size="sm" tone="ghost" icon="x-mark" wire:click="closeFile" :aria-label="__('purchases.close')" data-test="close-purchase" /></div>

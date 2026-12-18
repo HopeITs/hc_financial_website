@@ -36,6 +36,27 @@ it('keeps the duplicated screens out of the menu, still open by their address', 
     $this->actingAs($head)->get(route('reports'))->assertSeeHtml('data-test="menu-all-reports"');
 });
 
+it('puts each screen\'s address under its menu group, and leads the old addresses there', function () {
+    $head = rhUser(RoleId::HeadOffice, 'Hana');
+
+    // Every screen of a group is addressed under it, but for the few that stand alone (the chart, the approvals, the
+    // operations, the reports) and the funding.
+    $prefixes = ['operations' => 'operations/', 'people' => 'people/', 'treasury' => 'treasury/', 'micro' => 'micro', 'entries' => 'entries/', 'reports' => 'reports/', 'settings' => 'settings/'];
+    foreach (Navigation::visibleGroups($head) as $group => $screens) {
+        foreach (array_diff($screens, ['chart', 'inbox', 'operations', 'reports']) as $screen) {
+            if (isset($prefixes[$group])) {
+                expect(Navigation::path($screen))->toStartWith($prefixes[$group]);
+            }
+        }
+    }
+
+    expect(Navigation::groupOf('assets'))->toBe('operations');
+
+    $this->actingAs($head)->get('/entries/purchases?purchase=4')->assertRedirect('/operations/purchases?purchase=4');
+    $this->actingAs($head)->get('/entries/micro-files/7/print/order')->assertRedirect('/micro/files/7/print/order');
+    $this->actingAs($head)->get('/treasury/currencies')->assertRedirect('/settings/currencies');
+});
+
 it('lets the person search the reports and star their favourites, kept with the side menu', function () {
     Livewire::actingAs(rhUser(RoleId::Accountant, 'Ann'))->test(ReportsHome::class)
         ->assertSeeHtml('data-test="reports-search"')

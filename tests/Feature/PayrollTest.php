@@ -128,12 +128,12 @@ it('shows the payroll and prints the summary and the payslips', function () {
         ->assertSee('Joseph')->assertSee('Rana')
         ->assertSeeHtml('data-test="submit-payroll"');
 
-    $this->actingAs($ann)->get(route('operations.payroll.print', ['payroll' => $payroll->id, 'form' => 'payslips']))
+    $this->actingAs($ann)->get(route('people.payroll.print', ['payroll' => $payroll->id, 'form' => 'payslips']))
         ->assertOk()->assertSee('Payslip')->assertSee('Joseph')->assertSeeHtml('data-test="payslip-69"');
-    $this->actingAs($ann)->get(route('operations.payroll.print', ['payroll' => $payroll->id, 'form' => 'summary']))
+    $this->actingAs($ann)->get(route('people.payroll.print', ['payroll' => $payroll->id, 'form' => 'summary']))
         ->assertOk()->assertSee('Payroll Summary');
 
-    $this->actingAs(prUser(RoleId::Cashier, 'Carl'))->get(route('operations.payroll'))->assertForbidden();
+    $this->actingAs(prUser(RoleId::Cashier, 'Carl'))->get(route('people.payroll'))->assertForbidden();
 });
 
 it('adds staff from Excel and takes a month\'s absences, bonuses and deductions from Excel', function () {

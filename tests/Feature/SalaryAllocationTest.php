@@ -228,12 +228,12 @@ it('saves a payroll split from the screen', function () {
 
 it('keeps salaries away from the roles that are not finance or head office', function () {
     foreach ([RoleId::ProjectManager, RoleId::Cashier, RoleId::Employee, RoleId::Donor] as $role) {
-        $this->actingAs(payrollUser($role, 'User '.$role->name))->get(route('entries.salaries'))->assertForbidden();
+        $this->actingAs(payrollUser($role, 'User '.$role->name))->get(route('people.salary-split'))->assertForbidden();
     }
 
     // Its own address leads to the payroll's split tab.
-    $this->actingAs(payrollUser(RoleId::Accountant, 'Ann'))->get(route('entries.salaries'))
-        ->assertRedirect(route('operations.payroll', ['tab' => 'splits']));
+    $this->actingAs(payrollUser(RoleId::Accountant, 'Ann'))->get(route('people.salary-split'))
+        ->assertRedirect(route('people.payroll', ['tab' => 'splits']));
 });
 
 it('lets the financial manager view the split but not save it', function () {

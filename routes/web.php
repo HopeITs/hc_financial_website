@@ -99,8 +99,9 @@ Route::middleware('auth')->group(function () {
     // Micro-project files (finance decisions of 2026-11-23): details, quotes, payment order, purchases, receipt protocol.
     $screen('microhome', MicroProjectsHome::class);
     $screen('microfiles', MicroProjectFiles::class);
-    Route::get('entries/micro-files/{file}/print/{form}', MicroFilePrintController::class)->whereNumber('file')->defaults('screen', 'microfiles')->middleware('screen')->name('entries.micro-files.print');
-    Route::get('entries/micro-files/documents/{kind}/{id}', MicroFileDocumentController::class)->whereIn('kind', ['quote', 'invoice'])->whereNumber('id')->defaults('screen', 'microfiles')->middleware('screen')->name('entries.micro-files.document');
+    // A screen's own pages sit under its address, and their names under its route name (`micro.files.print`).
+    Route::get(Navigation::path('microfiles').'/{file}/print/{form}', MicroFilePrintController::class)->whereNumber('file')->defaults('screen', 'microfiles')->middleware('screen')->name(Navigation::routeName('microfiles').'.print');
+    Route::get(Navigation::path('microfiles').'/documents/{kind}/{id}', MicroFileDocumentController::class)->whereIn('kind', ['quote', 'invoice'])->whereNumber('id')->defaults('screen', 'microfiles')->middleware('screen')->name(Navigation::routeName('microfiles').'.document');
     $screen('payments', MicroLoans::class);
     $screen('loanfunds', InstalmentFundsScreen::class);
 
@@ -122,13 +123,13 @@ Route::middleware('auth')->group(function () {
     $screen('recurring', RecurringPaymentsScreen::class);
     // The monthly payroll of each project, its summary and payslips (finance request of 2026-11-24).
     $screen('payroll', PayrollScreen::class);
-    Route::get('operations/payroll/{payroll}/print/{form}', PayrollPrintController::class)->whereNumber('payroll')->whereIn('form', PayrollPrintController::FORMS)->defaults('screen', 'payroll')->middleware('screen')->name('operations.payroll.print');
+    Route::get(Navigation::path('payroll').'/{payroll}/print/{form}', PayrollPrintController::class)->whereNumber('payroll')->whereIn('form', PayrollPrintController::FORMS)->defaults('screen', 'payroll')->middleware('screen')->name(Navigation::routeName('payroll').'.print');
     $screen('requests', Requests::class);
     // Purchase files (finance request of 2026-11-24): the procurement cycle of an approved request, and its forms.
     $screen('purchases', Purchases::class);
-    Route::get('entries/purchases/{purchase}/print/{form}', PurchasePrintController::class)->whereNumber('purchase')->defaults('screen', 'purchases')->middleware('screen')->name('entries.purchases.print');
-    Route::get('entries/purchases/quotes/{quote}', PurchaseQuoteController::class)->whereNumber('quote')->defaults('screen', 'purchases')->middleware('screen')->name('entries.purchases.quote');
-    Route::get('entries/requests/quotes/{quote}', RequestQuoteController::class)->whereNumber('quote')->defaults('screen', 'requests')->middleware('screen')->name('entries.requests.quote');
+    Route::get(Navigation::path('purchases').'/{purchase}/print/{form}', PurchasePrintController::class)->whereNumber('purchase')->defaults('screen', 'purchases')->middleware('screen')->name(Navigation::routeName('purchases').'.print');
+    Route::get(Navigation::path('purchases').'/quotes/{quote}', PurchaseQuoteController::class)->whereNumber('quote')->defaults('screen', 'purchases')->middleware('screen')->name(Navigation::routeName('purchases').'.quote');
+    Route::get(Navigation::path('requests').'/quotes/{quote}', RequestQuoteController::class)->whereNumber('quote')->defaults('screen', 'requests')->middleware('screen')->name(Navigation::routeName('requests').'.quote');
 
     // One treasury (finance decision of 2026-11-20): the liquidity position and the daily cash count take the place of
     // the SYP balances by general account and the tills by project owner.
@@ -199,6 +200,16 @@ Route::middleware('auth')->group(function () {
     Route::get('screens/{screen}', fn (Request $request, string $screen) => redirect()->route(Navigation::routeName($screen), $request->query(), 301))
         ->whereIn('screen', Navigation::slugs())
         ->middleware('screen');
+
+    // The addresses that moved under their menu group (finance clean-up of 2026-12-18), with their own pages (a print,
+    // a quote) and their query, lead to the new ones.
+    foreach ((array) config('navigation.moved') as $old => $slug) {
+        Route::get($old.'/{rest?}', function (Request $request, ?string $rest = null) use ($slug) {
+            $query = $request->getQueryString();
+
+            return redirect('/'.Navigation::path($slug).($rest !== null ? '/'.$rest : '').($query !== null ? '?'.$query : ''), 301);
+        })->where('rest', '.*')->middleware('screen:'.$slug);
+    }
 });
 
 // An unknown address still runs the web middleware, so its 404 page is in the person's chosen language (U-02).
