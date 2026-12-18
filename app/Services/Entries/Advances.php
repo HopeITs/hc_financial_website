@@ -9,6 +9,7 @@ use App\Enums\VoucherType;
 use App\Models\GlAccount;
 use App\Models\GlBudgetLine;
 use App\Models\GlProject;
+use App\Models\MicroPurchase;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Services\Ledger\Currencies;
@@ -21,6 +22,7 @@ use App\Services\Ledger\VoucherDraft;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Throwable;
@@ -48,18 +50,23 @@ class Advances
     ) {}
 
     /**
-     * The advances still open, from every voucher that stands (pending or approved), oldest first.
+     * Every advance still open, in one list (finance clean-up of 2026-12-18), from every voucher that stands (pending
+     * or approved), oldest first: the staff's and the purchasing officers' (settled here or by a purchase file), and
+     * those given for a micro-project file. A micro-project file's advance is settled on its file, where its invoices
+     * make the beneficiary's loan, so its row names the file (`file`) and is never settled here.
      *
-     * @return list<array{key: string, person: string, project: string, currency: string, advanced: string, settled: string, open: string, open_usd: string, rate: string, since: string, days: int, pending: bool}>
+     * @return list<array{key: string, person: string, project: string, currency: string, advanced: string, settled: string, open: string, open_usd: string, rate: string, since: string, days: int, pending: bool, file: int|null, file_label: string|null}>
      */
     public function open(?CarbonImmutable $today = null): array
     {
         $today ??= CarbonImmutable::today();
+        $fileVouchers = Schema::hasTable('gl_micro_purchases') ? MicroPurchase::query()->whereNotNull('voucher_id')->pluck('voucher_id')->all() : [];
         $rows = DB::table('gl_voucher_lines as l')
             ->join('gl_vouchers as v', 'v.id', '=', 'l.voucher_id')
             ->where('l.account_code', self::ACCOUNT)
             ->where('v.status', '!=', VoucherStatus::Replaced->value)
             ->whereNull('v.deleted_at')
+            ->when($fileVouchers !== [], fn ($query) => $query->whereNotIn('v.id', $fileVouchers))
             ->groupBy('l.contact', 'l.project_code', 'l.currency')
             ->selectRaw('l.contact as person, l.project_code as project, l.currency as currency, sum(l.debit_orig) as advanced, sum(l.credit_orig) as settled, sum(l.debit_usd) - sum(l.credit_usd) as usd, min(v.date) as since, sum(case when v.status = ? then 1 else 0 end) as pending', [VoucherStatus::PendingApproval->value])
             ->orderBy('since')
@@ -92,10 +99,72 @@ class Advances
                 'since' => $since->toDateString(),
                 'days' => (int) $since->diffInDays($today),
                 'pending' => (int) $row->pending > 0,
+                'file' => null,
+                'file_label' => null,
             ];
         }
 
+        $open = [...$open, ...$this->openOnFiles($today)];
+        usort($open, fn (array $a, array $b): int => $a['since'] <=> $b['since']);
+
         return $open;
+    }
+
+    /**
+     * The micro-project files' advances still open: given, less the invoices booked on them and what came back.
+     *
+     * @return list<array{key: string, person: string, project: string, currency: string, advanced: string, settled: string, open: string, open_usd: string, rate: string, since: string, days: int, pending: bool, file: int|null, file_label: string|null}>
+     */
+    private function openOnFiles(CarbonImmutable $today): array
+    {
+        if (! Schema::hasTable('gl_micro_purchases')) {
+            return [];
+        }
+
+        $advances = MicroPurchase::query()->with('loan')->where('kind', MicroPurchase::ADVANCE)->whereNotNull('voucher_id')->get();
+        if ($advances->isEmpty()) {
+            return [];
+        }
+
+        $used = MicroPurchase::query()->whereIn('advance_id', $advances->pluck('id'))->get()->groupBy('advance_id');
+        $vouchers = Voucher::query()->whereIn('id', $advances->pluck('voucher_id'))->get(['id', 'date', 'status'])->keyBy('id');
+        $projects = DB::table('gl_voucher_lines')->whereIn('voucher_id', $advances->pluck('voucher_id'))->where('account_code', self::ACCOUNT)
+            ->pluck('project_code', 'voucher_id');
+        $rows = [];
+
+        foreach ($advances as $advance) {
+            $voucher = $vouchers->get($advance->voucher_id);
+            if ($voucher === null || $voucher->status === VoucherStatus::Replaced) {
+                continue;
+            }
+
+            $advanced = $this->money($advance->amount);
+            $settled = $this->money($used->get($advance->id, collect())->sum(fn (MicroPurchase $row): float => (float) $row->amount));
+            $balance = bcsub($advanced, $settled, 2);
+            if (bccomp($balance, '0', 2) !== 1) {
+                continue;
+            }
+
+            $since = CarbonImmutable::parse($voucher->date->toDateString());
+            $rows[] = [
+                'key' => 'micro:'.$advance->id,
+                'person' => (string) $advance->person,
+                'project' => (string) ($projects[$advance->voucher_id] ?? ''),
+                'currency' => (string) $advance->currency,
+                'advanced' => $advanced,
+                'settled' => $settled,
+                'open' => $balance,
+                'open_usd' => bccomp($advanced, '0', 2) === 1 ? bcdiv(bcmul($this->money($advance->usd), $balance, 6), $advanced, 2) : '0.00',
+                'rate' => Money::normalize((string) $advance->rate, 6),
+                'since' => $since->toDateString(),
+                'days' => (int) $since->diffInDays($today),
+                'pending' => $voucher->status === VoucherStatus::PendingApproval,
+                'file' => (int) $advance->loan_id,
+                'file_label' => (string) ($advance->loan?->beneficiary ?? '#'.$advance->loan_id),
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -134,6 +203,11 @@ class Advances
 
         if ($advance === null) {
             return [...$result, 'problems' => [__('advances.not_open')]];
+        }
+
+        // A micro-project file's advance is settled on its file only: its invoices make the beneficiary's loan.
+        if ($advance['file'] !== null) {
+            return [...$result, 'advance' => null, 'problems' => [__('advances.settle_on_file', ['file' => $advance['file_label']])]];
         }
 
         $problems = [];

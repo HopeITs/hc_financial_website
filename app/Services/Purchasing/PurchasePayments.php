@@ -37,7 +37,7 @@ class PurchasePayments
      */
     public function advancesFor(Purchase $purchase): array
     {
-        return array_values(array_filter($this->advances->open(), fn (array $advance): bool => $advance['project'] === $purchase->project_code && $advance['currency'] === $purchase->currency));
+        return array_values(array_filter($this->advances->open(), fn (array $advance): bool => $advance['file'] === null && $advance['project'] === $purchase->project_code && $advance['currency'] === $purchase->currency));
     }
 
     /**

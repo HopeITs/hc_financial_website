@@ -94,6 +94,8 @@ class StaffAdvances extends Component
 
         $advance = collect($advances->open())->firstWhere('key', $key);
         abort_if($advance === null, 404);
+        // A micro-project file's advance is settled on its file (finance clean-up of 2026-12-18).
+        abort_if($advance['file'] !== null, 403);
 
         $this->resetForms();
         $this->mode = 'settle';

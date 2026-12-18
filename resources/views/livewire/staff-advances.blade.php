@@ -204,7 +204,10 @@
                                 <flux:badge size="sm" :color="$row['days'] > 30 ? 'red' : ($row['days'] > 14 ? 'amber' : 'zinc')" class="ms-1">{{ trans_choice('advances.days', $row['days'], ['days' => $row['days']]) }}</flux:badge>
                             </td>
                             <td>
-                                @if ($canCreate)
+                                @if ($row['file'] !== null)
+                                    {{-- A micro-project file's advance is settled on its file, where its invoices make the loan. --}}
+                                    <x-ui.button size="sm" tone="ghost" :href="route(\App\Support\Navigation::routeName('microfiles'), ['file' => $row['file']])" wire:navigate data-test="file-{{ $row['key'] }}">{{ __('advances.on_file', ['file' => $row['file_label']]) }}</x-ui.button>
+                                @elseif ($canCreate)
                                     <x-ui.button size="sm" wire:click="startSettle('{{ $row['key'] }}')" data-test="settle-{{ $row['key'] }}">{{ __('advances.settle') }}</x-ui.button>
                                 @endif
                             </td>

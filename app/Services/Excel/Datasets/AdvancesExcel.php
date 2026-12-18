@@ -32,15 +32,17 @@ class AdvancesExcel extends ExcelDataset
 
     public function columns(): array
     {
-        return ['person', 'project', 'currency', 'advanced', 'settled', 'open', 'open_usd', 'rate', 'since', 'days', 'pending'];
+        return ['person', 'project', 'currency', 'advanced', 'settled', 'open', 'open_usd', 'rate', 'since', 'days', 'pending', 'beneficiary'];
     }
 
+    /** Every open advance, the micro-project files' too, with the file's beneficiary on theirs (finance clean-up of 2026-12-18). */
     public function exportRows(array $context): iterable
     {
         foreach ($this->advances->open() as $row) {
             yield [
                 $row['person'], $row['project'], $row['currency'], (float) $row['advanced'], (float) $row['settled'], (float) $row['open'],
                 (float) $row['open_usd'], (float) $row['rate'], $row['since'], $row['days'], $row['pending'] ? __('excel.yes') : __('excel.no'),
+                $row['file_label'] ?? '',
             ];
         }
     }

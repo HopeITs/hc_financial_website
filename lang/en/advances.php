@@ -27,7 +27,7 @@ return [
     'center_help' => 'Needed when a bill\'s account or the cash account belongs to a center.',
     'save_settle' => 'Save the settlement for approval',
     'open_title' => 'Open advances',
-    'open_hint' => 'Per person, project and currency, from every voucher that stands. Older than 14 days is amber, older than 30 red.',
+    'open_hint' => 'Every open advance in one list: the staff\'s and the purchasing officers\' per person, project and currency, and each micro-project file\'s, settled on its file. From every voucher that stands. Older than 14 days is amber, older than 30 red.',
     'advanced' => 'Advanced',
     'settled_col' => 'Settled',
     'since' => 'Since',
@@ -41,6 +41,8 @@ return [
     'give_description' => 'Advance to :person: :purpose',
     'settle_description' => 'Settlement of the advance of :person (:project)',
     'not_open' => 'This advance is no longer open.',
+    'settle_on_file' => 'This advance was given for the micro-project file of :file: settle it on the file, where its invoices make the loan.',
+    'on_file' => 'Settle on the file of :file',
     'needs_bills' => 'Add at least one bill with an amount.',
     'needs_cash' => 'Choose the :currency cash or bank account the difference goes through.',
 ];
