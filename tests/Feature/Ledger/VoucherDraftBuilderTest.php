@@ -169,7 +169,8 @@ it('prepares a receipt, a payment and a transfer that appear as pending', functi
 it('shows exactly what posting would refuse: the live check and the server agree', function () {
     $built = building('CRV', [
         row(['account' => '1111', 'amount' => '100', 'project' => 'F2F']),
-        row(['account' => '4001', 'side' => 'credit', 'amount' => '90', 'project' => 'F2F']),
+        // 4001 without its project breaks rule 5 (a cash account needs no tag any more).
+        row(['account' => '4001', 'side' => 'credit', 'amount' => '90']),
         row(['account' => '1100', 'amount' => '5']),
     ]);
 

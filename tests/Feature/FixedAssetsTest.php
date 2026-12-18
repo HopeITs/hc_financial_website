@@ -21,6 +21,7 @@ use Livewire\Livewire;
 beforeEach(function () {
     createFinanceSchema();
     seedChartWithTestProjects();
+    (require database_path('migrations/2026_10_24_110000_add_request_and_transfer_columns_to_gl_vouchers.php'))->up();
     (require database_path('migrations/2026_12_03_090000_create_fixed_assets.php'))->up();
     $this->head = User::query()->findOrFail(createFinanceUser('Hoa', 'secret pass'));
     $this->assets = app(FixedAssets::class);
