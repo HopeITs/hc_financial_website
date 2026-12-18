@@ -66,6 +66,7 @@ return [
     'net_paid' => 'Paid (:currency)',
     'allocations' => 'Budget lines',
     'no_split' => 'No split: set it in Salary split',
+    'payslip_of' => 'Payslip of :name',
     'remove_line' => 'Remove from this payroll',
     'remove_line_confirm' => 'Remove this employee from this month\'s payroll?',
     'total' => 'Total',

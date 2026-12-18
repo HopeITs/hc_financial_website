@@ -10,6 +10,11 @@ return [
     'remove_confirm' => 'Take this file off the voucher?',
     'attached' => '{1} 1 file attached.|[2,*] :count files attached.',
     'removed' => ':name is taken off the voucher.',
+    'count' => '{1} 1 file kept|[2,*] :count files kept',
+    'filter' => 'Files',
+    'filter_all' => 'All',
+    'filter_with' => 'With files',
+    'filter_without' => 'Missing files',
     'sources_title' => 'Documents of the operation',
     'sources_hint' => 'The papers of the operation this voucher records, found from it: nothing to attach by hand.',
     'sources' => [

@@ -79,6 +79,10 @@ class Vouchers extends Component
     #[Url]
     public bool $mine = false;
 
+    /** '' every voucher, 'with' those that keep files, 'without' those that keep none (finance request of 2026-12-18). */
+    #[Url]
+    public string $files = '';
+
     /** @var list<string> Numbers ticked in the list; they stay ticked across pages. */
     public array $selected = [];
 
@@ -131,7 +135,7 @@ class Vouchers extends Component
 
     public function updated(string $name): void
     {
-        if (in_array($name, ['type', 'status', 'from', 'to', 'search', 'withRejected', 'mine', 'month'], true)) {
+        if (in_array($name, ['type', 'status', 'from', 'to', 'search', 'withRejected', 'mine', 'month', 'files'], true)) {
             $this->resetPage();
         }
     }
@@ -542,6 +546,8 @@ class Vouchers extends Component
             ->when(VoucherStatus::tryFrom($this->status) !== null, fn ($query) => $query->where('status', $this->status))
             ->when(VoucherType::tryFrom($this->type) !== null, fn ($query) => $query->where('type', $this->type))
             ->when($this->mine, fn ($query) => $query->where('prepared_by', (int) $this->user()->getAuthIdentifier()))
+            ->when($this->files === 'with', fn ($query) => $query->whereHas('attachments'))
+            ->when($this->files === 'without', fn ($query) => $query->whereDoesntHave('attachments'))
             ->when($from !== null, fn ($query) => $query->whereDate('date', '>=', $from))
             ->when($to !== null, fn ($query) => $query->whereDate('date', '<=', $to))
             ->when($term !== '', fn ($query) => $query->where(fn ($inner) => $inner
@@ -568,6 +574,8 @@ class Vouchers extends Component
             'list' => $list,
             'amounts' => $amounts,
             'amended' => DB::table('gl_voucher_audit')->whereIn('voucher_id', $pageIds)->where('action', 'amend')->distinct()->pluck('voucher_id')->all(),
+            // How many files each voucher of the page keeps, for its paper clip.
+            'fileCounts' => DB::table('gl_voucher_attachments')->whereIn('voucher_id', $pageIds)->groupBy('voucher_id')->selectRaw('voucher_id, count(*) as files')->pluck('files', 'voucher_id'),
             'pageIds' => $pageIds,
             'pageTotal' => $amounts->reduce(fn (string $sum, $total) => bcadd($sum, Money::normalize($total), 2), Money::zero()),
             'selectedPending' => $selected === [] ? 0 : Voucher::query()->whereIn('id', $selected)->where('status', VoucherStatus::PendingApproval->value)->count(),

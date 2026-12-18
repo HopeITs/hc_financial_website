@@ -136,6 +136,22 @@ it('shows the payroll and prints the summary and the payslips', function () {
     $this->actingAs(prUser(RoleId::Cashier, 'Carl'))->get(route('people.payroll'))->assertForbidden();
 });
 
+it('prints one employee\'s payslip on its own, from that employee\'s row', function () {
+    prStaff();
+    $ann = prUser(RoleId::Accountant, 'Ann');
+    $payroll = app(Payrolls::class)->open($ann, 'F2F', '2026-10', 'USD');
+    $one = route('people.payroll.print', ['payroll' => $payroll->id, 'form' => 'payslips', 'employee' => 69]);
+
+    Livewire::actingAs($ann)->withQueryParams(['payroll' => (string) $payroll->id])->test(PayrollScreen::class)
+        ->assertSeeHtml('data-test="payslip-print-69"')
+        ->assertSeeHtml(e($one));
+
+    $this->actingAs($ann)->get($one)
+        ->assertOk()->assertSeeHtml('data-test="payslip-69"')->assertDontSeeHtml('data-test="payslip-68"');
+    // Someone not on this payroll has no payslip in it.
+    $this->actingAs($ann)->get(route('people.payroll.print', ['payroll' => $payroll->id, 'form' => 'payslips', 'employee' => 999]))->assertNotFound();
+});
+
 it('adds staff from Excel and takes a month\'s absences, bonuses and deductions from Excel', function () {
     $ann = prUser(RoleId::Accountant, 'Ann');
     $staff = app(StaffExcel::class);
