@@ -98,7 +98,7 @@ return [
         ],
     ],
     'monthend' => [
-        'intro' => 'Count each safe, the transfer company statement and the bank statements, set them against the ledger at the end of the month, then close the month. Nothing dated in a closed month is accepted.',
+        'intro' => 'A safe\'s last daily count of the month is taken here by itself; type the transfer company and bank statements, or a safe counted again. Set against the ledger at the end of the month, then close the month. Nothing dated in a closed month is accepted.',
         'month' => 'Month',
         'city' => 'City',
         'all_cities' => 'All cities',
@@ -132,6 +132,8 @@ return [
         'unexplained' => 'Account :account is out by :difference with no explanation.',
         'reason_needed' => 'Write the reason for reopening.',
         'not_closed' => 'Month :month is not closed.',
+        'from_daily' => 'From the daily count of :day',
+        'pending' => '{1} 1 voucher dated in this month still waits for approval: approve or reject it first.|[2,*] :count vouchers dated in this month still wait for approval: approve or reject them first.',
     ],
     'settlement' => [
         'person' => 'Person with an open advance',
