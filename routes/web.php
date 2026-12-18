@@ -8,7 +8,6 @@ use App\Http\Controllers\PurchaseQuoteController;
 use App\Http\Controllers\RequestQuoteController;
 use App\Http\Controllers\SwitchLocaleController;
 use App\Http\Controllers\VoucherPrintController;
-use App\Livewire\Approval;
 use App\Livewire\ApprovalsInboxScreen;
 use App\Livewire\AuditLog;
 use App\Livewire\Chart;
@@ -107,8 +106,13 @@ Route::middleware('auth')->group(function () {
     $screen('payments', MicroLoans::class);
     $screen('loanfunds', InstalmentFundsScreen::class);
 
-    // The old approval screen is the list of vouchers waiting for approval.
-    $screen('approval', Approval::class);
+    // The old approval screen (finance clean-up of 2026-12-18): one place approves, "Waiting for my approval". The
+    // `approval` slug stays the permission to approve vouchers; its old address leads to the inbox.
+    $built[] = 'approval';
+    Route::get(Navigation::path('approval'), fn () => redirect()->route(Navigation::routeName('inbox')))
+        ->defaults('screen', 'approval')
+        ->middleware('screen')
+        ->name(Navigation::routeName('approval'));
 
     // The financial operations in one place (finance request of 2026-11-24).
     $screen('operations', OperationsHome::class);
