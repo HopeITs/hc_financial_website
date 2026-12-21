@@ -6,6 +6,7 @@ use App\Http\Controllers\PayrollPrintController;
 use App\Http\Controllers\PurchasePrintController;
 use App\Http\Controllers\PurchaseQuoteController;
 use App\Http\Controllers\RequestQuoteController;
+use App\Http\Controllers\SignatureCheckController;
 use App\Http\Controllers\SwitchLocaleController;
 use App\Http\Controllers\VoucherAttachmentController;
 use App\Http\Controllers\VoucherPrintController;
@@ -25,6 +26,7 @@ use App\Livewire\MicroProjectFiles;
 use App\Livewire\MicroProjectsHome;
 use App\Livewire\MicroLoans;
 use App\Livewire\MonthEndScreen;
+use App\Livewire\MySignature;
 use App\Livewire\MyTill;
 use App\Livewire\Notifications;
 use App\Livewire\OpeningBalances;
@@ -65,6 +67,9 @@ Route::middleware('auth')->group(function () {
     Route::get('home', Home::class)->middleware('screen:home')->name('home')->defer($defer);
     // Everyone who can sign in sees their own notifications, so the page follows the home screen's permission.
     Route::get('notifications', Notifications::class)->middleware('screen:home')->name('notifications');
+    // Each person's own electronic signature, and the check of a signature's printed code (finance request of 2026-12-18).
+    Route::get('settings/my-signature', MySignature::class)->middleware('screen:home')->name('settings.my-signature');
+    Route::get('signatures/{code}', SignatureCheckController::class)->where('code', '[A-Za-z0-9]{6,16}')->middleware('screen:home')->name('signatures.check');
 
     // A screen's address and route name come from its path in config/navigation.php; the `screen`
     // default is its permission slug and keeps the menu highlight working.

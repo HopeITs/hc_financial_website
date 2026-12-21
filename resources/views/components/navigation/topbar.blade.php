@@ -83,6 +83,10 @@
 
                     <flux:menu.separator />
 
+                    <flux:menu.item icon="pencil-square" :href="route('settings.my-signature')" wire:navigate class="w-full" data-test="my-signature-link">
+                        {{ __('signatures.title') }}
+                    </flux:menu.item>
+
                     <flux:menu.item icon="command-line" kbd="?" x-on:click="$dispatch('hc-shortcuts-open')" class="w-full cursor-pointer" data-test="shortcuts-button">
                         {{ __('shortcuts.title') }}
                     </flux:menu.item>

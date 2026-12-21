@@ -377,7 +377,7 @@
 
                 @if ($canAttach)
                     <form wire:submit="attachFiles" class="flex flex-wrap items-end gap-3 border-t border-secondary-soft pt-3 dark:border-line" data-test="attach-files">
-                        <input type="file" multiple wire:model="newFiles" accept=".pdf,.jpg,.jpeg,.png" class="text-sm" aria-label="{{ __('voucher_files.choose') }}" data-test="attach-input">
+                        <x-ui.form-input type="file" multiple wire:model="newFiles" accept=".pdf,.jpg,.jpeg,.png" :label="__('voucher_files.choose')" data-test="attach-input" />
                         <x-ui.button type="submit" tone="primary" icon="paper-clip" wire:loading.attr="disabled" wire:target="newFiles,attachFiles" data-test="attach-save">{{ __('voucher_files.save') }}</x-ui.button>
                     </form>
                     @error('newFiles') <p class="text-sm text-status-critical">{{ $message }}</p> @enderror
