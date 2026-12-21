@@ -122,6 +122,9 @@
                             @endif
                             @if ($selected !== [] && $selectedPending > 0)
                                 @can('screen', ['vouchers', 'approve'])
+                                    @if ($hasSignature)
+                                        <span class="ms-3 inline-block w-40 align-middle"><x-ui.form-input type="password" inputmode="numeric" autocomplete="off" wire:model="signPin" :label="__('signatures.pin_to_sign')" data-test="bulk-sign-pin" /></span>
+                                    @endif
                                     <x-ui.button tone="primary" size="sm" icon="check" class="ms-3" wire:click="approveSelected" wire:confirm="{{ __('vouchers.bulk_approve_confirm', ['count' => $selectedPending]) }}" data-test="approve-selected">{{ __('vouchers.bulk_approve', ['count' => $selectedPending]) }}</x-ui.button>
                                 @endcan
                             @endif
@@ -302,8 +305,37 @@
             </x-ui.panel>
         @endif
 
+        @if ($showActions || $signed !== [] || ($isOwn && $hasSignature && ! isset($signed['prepared']) && ! $voucher->trashed()))
+            <x-ui.panel :title="__('signatures.on_paper')" class="flex flex-col gap-3 p-4" data-test="voucher-signatures">
+                @foreach (['prepared', 'approved'] as $role)
+                    @isset($signed[$role])
+                        <p class="text-sm" data-test="signed-{{ $role }}">
+                            {{ __('signatures.roles.'.$role) }}: <span class="font-semibold">{{ $signed[$role]['name'] }}</span>
+                            · <span dir="ltr">{{ $signed[$role]['signed_at']?->format('d/m/Y H:i') }}</span>
+                            · <a href="{{ route('signatures.check', $signed[$role]['code']) }}" class="text-primary hover:underline dark:text-brand-text" dir="ltr" target="_blank">{{ $signed[$role]['code'] }}</a>
+                        </p>
+                    @endisset
+                @endforeach
+                @if ($isOwn && $hasSignature && ! isset($signed['prepared']) && ! $voucher->trashed())
+                    <div class="flex flex-wrap items-end gap-3" data-test="sign-prepared">
+                        <x-ui.form-input type="password" inputmode="numeric" autocomplete="off" wire:model="signPin" :label="__('signatures.pin_to_sign')" data-test="prepared-sign-pin" />
+                        <x-ui.button icon="pencil-square" wire:click="signPrepared" data-test="sign-prepared-button">{{ __('signatures.sign_prepared') }}</x-ui.button>
+                    </div>
+                @endif
+                @if ($showActions && ! $hasSignature)
+                    <p class="text-sm text-secondary-medium dark:text-ink-muted" data-test="no-signature-hint">
+                        {{ __('signatures.no_signature_hint') }}
+                        <a href="{{ route('settings.my-signature') }}" wire:navigate class="text-primary hover:underline dark:text-brand-text">{{ __('signatures.set_up') }}</a>
+                    </p>
+                @endif
+            </x-ui.panel>
+        @endif
+
         @if ($showActions)
             <x-ui.panel class="flex flex-wrap items-center gap-3 p-4" data-test="approval-actions">
+                @if ($hasSignature && ! $isOwn)
+                    <x-ui.form-input type="password" inputmode="numeric" autocomplete="off" wire:model="signPin" :label="__('signatures.pin_to_sign')" data-test="approve-sign-pin" />
+                @endif
                 <x-ui.button tone="primary" wire:click="approve" :disabled="! $canApprove" data-test="approve">{{ __('vouchers.approve') }}</x-ui.button>
                 <x-ui.button wire:click="openReject" :disabled="$isOwn" data-test="reject">{{ __('vouchers.reject') }}</x-ui.button>
                 @if ($isOwn)

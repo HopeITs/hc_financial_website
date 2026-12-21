@@ -27,6 +27,7 @@ class DocumentSignature extends Model
     protected function casts(): array
     {
         return [
+            'user_id' => 'integer',
             'signed_at' => 'datetime',
         ];
     }

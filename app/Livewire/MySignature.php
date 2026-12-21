@@ -48,8 +48,9 @@ class MySignature extends Component
         $this->notice = __('signatures.saved');
     }
 
-    public function render(Signatures $signatures): View
+    public function render(): View
     {
+        $signatures = app(Signatures::class);
         $saved = $signatures->available() ? UserSignature::query()->find((int) $this->user()->getAuthIdentifier()) : null;
 
         return view('livewire.my-signature', [
