@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Voucher;
+use App\Services\Signatures\Signatures;
 use Illuminate\Contracts\View\View;
 
 /**
@@ -12,7 +13,7 @@ use Illuminate\Contracts\View\View;
  */
 class VoucherPrintController extends Controller
 {
-    public function __invoke(string $voucher): View
+    public function __invoke(string $voucher, Signatures $signatures): View
     {
         $found = Voucher::withTrashed()->with(['lines.account', 'lines.project'])->findOrFail($voucher);
 
@@ -21,6 +22,10 @@ class VoucherPrintController extends Controller
             $names[(int) $person->getAuthIdentifier()] = $person->name;
         }
 
-        return view('vouchers.print', ['voucher' => $found, 'names' => $names]);
+        return view('vouchers.print', [
+            'voucher' => $found,
+            'names' => $names,
+            'signed' => $signatures->forDocument('voucher', (string) $found->id),
+        ]);
     }
 }
