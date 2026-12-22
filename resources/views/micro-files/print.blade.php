@@ -13,9 +13,10 @@
     $programManager = $managers[\App\Enums\RoleId::ProgramManager->value] ?? '';
     $financeManager = $managers[\App\Enums\RoleId::FinancialManager->value] ?? '';
     $purchasing = (string) ($file->purchases->firstWhere('kind', 'advance')?->person ?? '');
-    // The rows a form has no room for go on a page of their own, on the letterhead.
+    // The managers' electronic signatures on the payment order (2026-12-22).
     $managerSigned = $signed['approved_'.\App\Enums\RoleId::ProgramManager->value] ?? null;
     $financeSigned = $signed['approved_'.\App\Enums\RoleId::FinancialManager->value] ?? null;
+    // The rows a form has no room for go on a page of their own, on the letterhead.
     $rooms = ['order' => 7, 'purchase' => 15, 'quote' => 11];
     $rows = match ($form) {
         'order' => $invoices,
