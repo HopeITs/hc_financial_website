@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Enums\RequestCategory;
 use App\Enums\RequestStatus;
 use App\Enums\ScreenAction;
+use App\Livewire\Concerns\ValidatesChosenFiles;
 use App\Models\GlBudgetLine;
 use App\Models\GlProject;
 use App\Models\LedgerRequest;
@@ -35,6 +36,7 @@ use Livewire\WithPagination;
 #[Layout('components.layouts.app')]
 class Requests extends Component
 {
+    use ValidatesChosenFiles;
     use WithFileUploads;
     use WithPagination;
 
@@ -339,7 +341,8 @@ class Requests extends Component
     public function updatedQuoteFiles(RequestWorkflow $workflow): void
     {
         $this->resetFeedback();
-        $this->validate(
+        $this->validateChosenFiles(
+            'quoteFiles',
             ['quoteFiles' => ['array', 'max:'.RequestCategory::MAX_QUOTES], 'quoteFiles.*' => ['file', 'mimes:pdf,jpg,jpeg,png', 'max:5120']],
             ['quoteFiles.max' => __('requests.problem.quotes_full', ['max' => RequestCategory::MAX_QUOTES]), 'quoteFiles.*.*' => __('requests.problem.file_type')],
         );

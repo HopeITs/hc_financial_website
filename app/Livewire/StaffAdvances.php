@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\ValidatesChosenFiles;
 use App\Models\GlAccount;
 use App\Models\GlBudgetLine;
 use App\Models\User;
@@ -25,6 +26,7 @@ use Livewire\WithFileUploads;
 #[Layout('components.layouts.app')]
 class StaffAdvances extends Component
 {
+    use ValidatesChosenFiles;
     use WithFileUploads;
 
     /** '' (the list), 'give' or 'settle'. */
@@ -163,7 +165,7 @@ class StaffAdvances extends Component
     public function give(Advances $advances, VoucherAttachments $files): void
     {
         Gate::authorize('screen', ['advance', 'create']);
-        $this->validate($files->rules(), $files->messages());
+        $this->validateChosenFiles('attachments', $files->rules(), $files->messages());
 
         try {
             $voucher = $advances->give([
@@ -185,7 +187,7 @@ class StaffAdvances extends Component
     public function settle(Advances $advances, VoucherAttachments $files): void
     {
         Gate::authorize('screen', ['advance', 'create']);
-        $this->validate($files->rules(), $files->messages());
+        $this->validateChosenFiles('attachments', $files->rules(), $files->messages());
 
         try {
             $voucher = $advances->settle($this->settleKey, $this->settleDate, $this->bills, $this->rest !== 'open', $this->settleAccount, $this->settleCenter, $this->settleNote, $this->attachments, $this->user());

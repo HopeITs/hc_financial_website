@@ -17,6 +17,7 @@ use App\Services\Purchasing\PurchasePayments;
 use App\Services\Search\GlobalSearch;
 use App\Services\Signatures\Signatures;
 use App\Support\Money;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 
@@ -288,4 +289,28 @@ it('finds a purchase file from the search, by number or supplier', function () {
 
     expect(collect($search->search($ann, $purchase->number('PO'))['purchases'] ?? [])->pluck('label')->all())->toBe([$purchase->number('PR').' · Paint and brushes'])
         ->and($search->search($ann, 'Al Amal')['purchases'] ?? [])->toHaveCount(1);
+});
+
+it('says why a payment file is refused and empties the choice, so the next good file is taken', function () {
+    $ann = puUser(RoleId::Accountant, 'Ann');
+    $purchase = puOrdered($ann, puUser(RoleId::ProgramManager, 'Paula'), puUser(RoleId::FinancialManager, 'Fatima'));
+    $received = $purchase->items()->get()->mapWithKeys(fn ($item) => [$item->id => ['received_quantity' => (string) $item->quantity, 'condition' => 'Good']])->all();
+    app(PurchaseFiles::class)->receive($purchase->refresh(), ['received_on' => '2026-11-26', 'invoice_number' => 'F-77', 'invoice_amount' => '600', 'accepted' => true], $received);
+
+    Livewire::actingAs($ann)->withQueryParams(['file' => (string) $purchase->id])->test(Purchases::class)
+        ->set('payFiles', [UploadedFile::fake()->create('script.exe', 10)])
+        ->call('payFile')
+        ->assertHasErrors('payFiles.0')
+        ->assertSet('payFiles', [])
+        ->assertSee(__('ledger.builder.files_type'))
+        ->set('payFiles', array_map(fn (int $n): UploadedFile => UploadedFile::fake()->create("bill-{$n}.pdf", 10, 'application/pdf'), range(1, 11)))
+        ->call('payFile')
+        ->assertHasErrors('payFiles')
+        ->assertSee(__('ledger.builder.files_count'))
+        ->set('payFiles', [UploadedFile::fake()->create('receipt.jpg', 50, 'image/jpeg')])
+        ->call('payFile')
+        ->assertHasNoErrors()
+        ->assertCount('payFiles', 1);
+
+    expect($purchase->refresh()->voucher_id)->toBeNull();
 });

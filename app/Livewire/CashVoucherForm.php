@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\ValidatesChosenFiles;
 use App\Models\GlAccount;
 use App\Models\GlBudgetLine;
 use App\Models\User;
@@ -29,6 +30,7 @@ use Livewire\WithFileUploads;
 #[Layout('components.layouts.app')]
 abstract class CashVoucherForm extends Component
 {
+    use ValidatesChosenFiles;
     use WithFileUploads;
 
     public string $date = '';
@@ -182,7 +184,7 @@ abstract class CashVoucherForm extends Component
     public function save(CashVouchers $vouchers, VoucherAttachments $files): void
     {
         Gate::authorize('screen', [$this->screen(), 'create']);
-        $this->validate($files->rules(), $files->messages());
+        $this->validateChosenFiles('attachments', $files->rules(), $files->messages());
 
         try {
             $voucher = $vouchers->save($this->kind(), $this->header(), $this->lines, $this->attachments, $this->user());

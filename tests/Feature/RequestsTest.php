@@ -561,3 +561,18 @@ it('copies the project\'s last request into a new one and shows what is left of 
         ->assertSee(__('requests.copied', ['number' => $last->id]))
         ->assertSeeHtml('data-test="left-0"');
 });
+
+it('empties a refused choice of quotes, so the next good quote is taken', function () {
+    $manager = rqManager();
+    $request = rqDraft($manager, '900.00', ['category' => 'electronics']);
+
+    Livewire::actingAs($manager)->withQueryParams(['request' => $request->id])->test(Requests::class)
+        ->set('quoteFiles', [UploadedFile::fake()->create('script.exe', 10)])
+        ->assertHasErrors('quoteFiles.0')
+        ->assertSet('quoteFiles', [])
+        ->assertSee(__('requests.problem.file_type'))
+        ->set('quoteFiles', [rqPdf('good.pdf')])
+        ->assertHasNoErrors();
+
+    expect($request->quotes()->pluck('original_name')->all())->toBe(['good.pdf']);
+});
