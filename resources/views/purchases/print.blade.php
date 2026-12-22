@@ -22,6 +22,7 @@
         <title>{{ $t('titles.'.$form) }} · {{ $purchase->number(strtoupper($form)) }}</title>
         @vite(['resources/css/app.css'])
         <link rel="stylesheet" href="{{ asset('css/purchase-forms.css') }}">
+        <link rel="stylesheet" href="{{ asset('css/signatures.css') }}">
     </head>
     <body class="pf-sheet" data-test="purchase-print-{{ $form }}">
         <div class="pf-bar">
@@ -60,7 +61,7 @@
                         </table>
                         <table class="pf-table pf-signs pf-gap">
                             <thead><tr><th>{{ $t('requested_by') }}</th><th>{{ $t('reviewed_by') }}</th><th>{{ $t('approved_by') }}</th></tr></thead>
-                            <tbody><tr><td>{{ $sign($preparer, '', $day($purchase->created_at)) }}</td><td>{{ $sign() }}</td><td>{{ $sign() }}</td></tr></tbody>
+                            <tbody><tr><td>{{ $sign($preparer, '', $day($purchase->created_at)) }}<span class="sg-corner"><x-signatures.stamp :signature="$signed['prepared'] ?? null" role="prepared" /></span></td><td>{{ $sign() }}</td><td>{{ $sign() }}</td></tr></tbody>
                         </table>
                         @break
 
@@ -168,7 +169,7 @@
                         </table>
                         <table class="pf-table pf-signs">
                             <thead><tr><th>{{ $t('prepared_by') }}</th><th>{{ $t('approved_by') }}</th></tr></thead>
-                            <tbody><tr><td>{{ $sign($preparer) }}</td><td>{{ $sign($approvers, '', $approvedOn) }}</td></tr></tbody>
+                            <tbody><tr><td>{{ $sign($preparer) }}<span class="sg-corner"><x-signatures.stamp :signature="$signed['prepared'] ?? null" role="prepared" /></span></td><td>{{ $sign($approvers, '', $approvedOn) }}<span class="sg-corner">@foreach (\Illuminate\Support\Arr::except($signed, 'prepared') as $role => $signature)<x-signatures.stamp :signature="$signature" :role="$role" />@endforeach</span></td></tr></tbody>
                         </table>
                         <table class="pf-table pf-signs">
                             <thead><tr><th colspan="2">{{ $t('supplier_acceptance') }}</th></tr></thead>

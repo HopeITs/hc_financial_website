@@ -6,6 +6,7 @@ use App\Enums\ScreenAction;
 use App\Enums\VoucherStatus;
 use App\Enums\VoucherType;
 use App\Livewire\Concerns\HasMonthFilter;
+use App\Livewire\Concerns\SignsPapers;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Models\VoucherAttachment;
@@ -21,8 +22,8 @@ use App\Services\Ledger\VoucherAttachments;
 use App\Services\Ledger\VoucherDocuments;
 use App\Services\Ledger\VoucherExport;
 use App\Services\Ledger\VoucherSourceDocuments;
-use App\Services\Signatures\SignatureException;
 use App\Services\Signatures\Signatures;
+use App\Services\Signatures\SignedPapers;
 use App\Support\Money;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -50,6 +51,7 @@ use Throwable;
 class Vouchers extends Component
 {
     use HasMonthFilter;
+    use SignsPapers;
     use WithFileUploads;
     use WithPagination;
 
@@ -107,9 +109,6 @@ class Vouchers extends Component
 
     /** The Financial Manager's written reason for the budget exceptions of the open voucher (2026-12-16). */
     public string $budgetReason = '';
-
-    /** The signing PIN typed to approve or sign (2026-12-18); cleared after each use, never kept. */
-    public string $signPin = '';
 
     /** @var array<string, string> per outside spend (its match key): "keep" on the agreement or "core" to CHC's own funds */
     public array $budgetChoices = [];
@@ -176,40 +175,26 @@ class Vouchers extends Component
 
         $voucher = $this->pending();
 
-        if (! $this->signingPinAccepted()) {
+        $this->failures = $this->pinProblems();
+        if ($this->failures !== []) {
             return;
         }
 
         try {
             $approvals->approve($voucher, $this->user());
-            $this->signAs($voucher, 'approved');
+            $this->signApproved(SignedPapers::VOUCHER, (string) $voucher->id);
             $this->notice = __('vouchers.approved_notice', ['number' => $voucher->id]);
         } catch (LedgerRuleException $e) {
             $this->failures = array_map(fn ($violation) => $violation->message, $e->violations);
         }
-
-        $this->reset('signPin');
     }
 
-    /**
-     * The person who prepared a voucher signs its "prepared by" box with their PIN (finance request of 2026-12-18).
-     */
-    public function signPrepared(): void
+    /** The person signs their own box of the open voucher with their PIN: the one who prepared it, or who approved it. */
+    public function signPaper(): void
     {
         $this->reset('notice', 'failures');
-        $voucher = $this->pending();
-        $user = $this->user();
-
-        abort_unless($voucher->prepared_by === (int) $user->getAuthIdentifier() && ! $voucher->trashed(), 403);
-
-        try {
-            app(Signatures::class)->sign($user, 'voucher', (string) $voucher->id, 'prepared', $this->signPin);
-            $this->notice = __('signatures.signed_notice', ['number' => $voucher->id]);
-        } catch (SignatureException $refused) {
-            $this->failures = $refused->problems;
-        }
-
-        $this->reset('signPin');
+        $this->failures = $this->signWithPin(SignedPapers::VOUCHER, (string) $this->pending()->id);
+        $this->notice = $this->failures === [] ? __('signatures.signed_notice') : null;
     }
 
     /**
@@ -227,7 +212,8 @@ class Vouchers extends Component
             ->orderBy('date')->orderBy('id')
             ->get();
 
-        if (! $this->signingPinAccepted()) {
+        $this->failures = $this->pinProblems();
+        if ($this->failures !== []) {
             return;
         }
 
@@ -235,7 +221,7 @@ class Vouchers extends Component
         foreach ($pending as $voucher) {
             try {
                 $approvals->approve($voucher, $this->user());
-                $this->signAs($voucher, 'approved');
+                $this->signApproved(SignedPapers::VOUCHER, (string) $voucher->id);
                 $approved[] = (string) $voucher->id;
             } catch (LedgerRuleException $e) {
                 foreach ($e->violations as $violation) {
@@ -246,41 +232,6 @@ class Vouchers extends Component
 
         $this->selected = array_values(array_diff($this->selected, $approved));
         $this->notice = trans_choice('vouchers.bulk_approved', count($approved), ['count' => count($approved)]);
-        $this->reset('signPin');
-    }
-
-    /**
-     * A person who has set up a signature approves only with their PIN, and their approval then signs the paper; a
-     * person without one approves as before. A wrong PIN stops the approval before anything is done.
-     */
-    private function signingPinAccepted(): bool
-    {
-        $signatures = app(Signatures::class);
-
-        if (! $signatures->hasSignature($this->user())) {
-            return true;
-        }
-
-        try {
-            $signatures->assertPin($this->user(), $this->signPin);
-
-            return true;
-        } catch (SignatureException $refused) {
-            $this->failures = $refused->problems;
-            $this->reset('signPin');
-
-            return false;
-        }
-    }
-
-    /** Signs a voucher's box for the signed-in person when they have a signature; the PIN was checked already. */
-    private function signAs(Voucher $voucher, string $role): void
-    {
-        $signatures = app(Signatures::class);
-
-        if ($signatures->hasSignature($this->user())) {
-            $signatures->sign($this->user(), 'voucher', (string) $voucher->id, $role, $this->signPin);
-        }
     }
 
     public function openReject(): void
@@ -570,9 +521,8 @@ class Vouchers extends Component
             'canRemoveFiles' => $pending && $user instanceof User && $user->canOnScreen('vouchers', ScreenAction::Create),
             'sources' => $user instanceof User ? app(VoucherSourceDocuments::class)->for($voucher, $user) : [],
             'rejection' => $rejection,
-            // Electronic signatures (2026-12-18): the boxes signed so far, and whether the preparer may sign theirs.
-            'signed' => app(Signatures::class)->forDocument('voucher', (string) $voucher->id),
-            'hasSignature' => $user instanceof User && app(Signatures::class)->hasSignature($user),
+            // Electronic signatures (2026-12-18): the boxes signed so far, and whether the person has one of their own to sign.
+            ...$this->signingState(SignedPapers::VOUCHER, (string) $voucher->id),
             ...$this->budgetDetail($voucher, $pending, $user instanceof User ? $user : null),
             'totalDebit' => $voucher->lines->reduce(fn (string $sum, $line) => bcadd($sum, Money::normalize($line->debit_usd), 2), Money::zero()),
             'totalCredit' => $voucher->lines->reduce(fn (string $sum, $line) => bcadd($sum, Money::normalize($line->credit_usd), 2), Money::zero()),
@@ -660,7 +610,7 @@ class Vouchers extends Component
             'types' => VoucherType::cases(),
             'statuses' => [...array_map(fn (VoucherStatus $status) => $status->value, VoucherStatus::cases()), 'rejected'],
             'pendingCount' => Voucher::query()->where('status', VoucherStatus::PendingApproval->value)->count(),
-            'hasSignature' => auth()->user() instanceof User && app(Signatures::class)->hasSignature(auth()->user()),
+            'hasSignature' => app(Signatures::class)->hasSignature($this->user()),
         ];
     }
 

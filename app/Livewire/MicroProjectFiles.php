@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Enums\ScreenAction;
 use App\Http\Controllers\MicroFilePrintController;
+use App\Livewire\Concerns\SignsPapers;
 use App\Models\GlAccount;
 use App\Models\GlProject;
 use App\Models\MicroItem;
@@ -17,6 +18,7 @@ use App\Services\Loans\MicroFiles;
 use App\Services\Loans\MicroOverview;
 use App\Services\Loans\MicroPurchases;
 use App\Services\Projects\ProjectAccess;
+use App\Services\Signatures\SignedPapers;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
@@ -36,6 +38,7 @@ use Livewire\WithFileUploads;
 #[Layout('components.layouts.app')]
 class MicroProjectFiles extends Component
 {
+    use SignsPapers;
     use WithFileUploads;
 
     public const SCAN_RULES = ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'];
@@ -218,10 +221,25 @@ class MicroProjectFiles extends Component
         $user = $this->guard(ScreenAction::Approve);
 
         $this->attempt(function () use ($files, $user): void {
+            $refused = $this->pinProblems();
+            if ($refused !== []) {
+                throw new LoanException($refused);
+            }
+
             $file = $files->approve($user, $this->currentOrFail());
+            $this->signApproved(SignedPapers::MICRO, (string) $file->id);
             $this->load($file);
             $this->notice = $file->stage === MicroLoan::APPROVED ? __('micro.approved') : __('micro.approved_step');
         });
+    }
+
+    /** The person signs their own box of the payment order with their PIN: the one who prepared it, or who approved it. */
+    public function signPaper(): void
+    {
+        $this->guard(ScreenAction::View);
+        $this->clearFeedback();
+        $this->problems = $this->signWithPin(SignedPapers::MICRO, (string) $this->currentOrFail()->id);
+        $this->notice = $this->problems === [] ? __('signatures.signed_notice') : null;
     }
 
     public function sendBack(MicroFiles $files): void
@@ -402,6 +420,7 @@ class MicroProjectFiles extends Component
             'cashAccounts' => $current !== null ? $this->cashAccounts($current) : [],
             'purchaseRows' => $current?->purchases()->with('voucher')->get() ?? collect(),
             'forms' => MicroFilePrintController::FORMS,
+            ...$this->signingState(SignedPapers::MICRO, $current !== null ? (string) $current->id : null),
         ]);
     }
 

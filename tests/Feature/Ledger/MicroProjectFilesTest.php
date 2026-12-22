@@ -25,6 +25,7 @@ use App\Services\Loans\MicroLoans;
 use App\Services\Loans\MicroOverview;
 use App\Services\Loans\MicroPurchases;
 use App\Services\Projects\ProjectAccess;
+use App\Services\Signatures\Signatures;
 use App\Services\Treasury\MonthlyRates;
 use App\Support\AmountInWords;
 use Carbon\CarbonImmutable;
@@ -100,6 +101,31 @@ it('keeps a file with no voucher until its payment order is approved in turn', f
     expect($file->stage)->toBe(MicroLoan::APPROVED)
         ->and(Voucher::query()->count())->toBe(0)
         ->and(fn () => $files->save($this->accountant, $file, ['beneficiary' => 'X'], []))->toThrow(LoanException::class);
+});
+
+it('signs the payment order on its approval, on the form beside the manager\'s name', function () {
+    (require database_path('migrations/2026_12_18_090000_create_signature_tables.php'))->up();
+    (require database_path('migrations/2026_12_22_090000_bind_signatures_to_their_papers.php'))->up();
+    $signatures = app(Signatures::class);
+    $signatures->setUp($this->manager, 'data:image/png;base64,'.base64_encode("\x89PNG\r\n\x1a\nsigned"), '2468', '2468');
+    $files = app(MicroFiles::class);
+    $file = mfFile($this->accountant);
+    $files->addQuote($this->accountant, $file, 'Huda', MicroQuote::BENEFICIARY, '2026-05-01', '1000', 'USD', null);
+    $files->addQuote($this->accountant, $file, 'Abu Sami', MicroQuote::MERCHANT, '2026-05-02', '1050', 'USD', null);
+    $files->submit($file);
+    $files->approve($this->program, $file);
+
+    Livewire::actingAs($this->manager)->withQueryParams(['file' => (string) $file->id])->test(MicroProjectFiles::class)
+        ->set('signPin', '1111')->call('approve')
+        ->assertSet('problems', [__('signatures.problem.wrong_pin')])
+        ->set('signPin', '2468')->call('approve')
+        ->assertSet('problems', [])
+        ->assertSeeHtml('data-test="signed-approved_4"');
+
+    expect($file->fresh()->stage)->toBe(MicroLoan::APPROVED);
+
+    $this->actingAs($this->accountant)->get(route('micro.files.print', ['file' => $file->id, 'form' => 'order']))
+        ->assertOk()->assertSeeHtml('data-test="print-signed-finance"')->assertDontSeeHtml('data-test="print-signed-manager"');
 });
 
 it('approves a file above 2,000 USD with the Program Manager and the Financial Manager only, never the General Manager', function () {

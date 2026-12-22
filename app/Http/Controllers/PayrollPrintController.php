@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Payroll;
 use App\Models\User;
 use App\Services\Payroll\Payrolls;
+use App\Services\Signatures\Signatures;
+use App\Services\Signatures\SignedPapers;
 use App\Support\AmountInWords;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -38,6 +40,8 @@ class PayrollPrintController extends Controller
             'totals' => $totals,
             'words' => fn (string $amount): string => $words->english($amount, $found->pay_currency),
             'preparer' => User::query()->find($found->prepared_by)?->name ?? '',
+            // The accountant's signature on the payroll stands on its summary and on each payslip (2026-12-22).
+            'signed' => app(Signatures::class)->forDocument(SignedPapers::PAYROLL, (string) $found->id),
         ]);
     }
 }

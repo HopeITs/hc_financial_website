@@ -320,8 +320,12 @@
                                 @if ($nextRole !== null)
                                     <p data-test="waiting-for">{{ __('purchases.waiting_for', ['role' => $nextRole->label()]) }}</p>
                                 @endif
+                                <x-signatures.panel :signed="$signed" :may-sign="$maySign" :hint="$mayApprove && ! $hasSignature" />
                                 @if ($mayApprove)
                                     <div class="flex flex-wrap items-end gap-3">
+                                        @if ($hasSignature)
+                                            <x-signatures.pin />
+                                        @endif
                                         <x-ui.button tone="primary" icon="check" wire:click="approve" data-test="approve-order">{{ __('purchases.approve') }}</x-ui.button>
                                         <div class="w-72"><x-ui.form-input wire:model="returnReason" :label="__('purchases.return_reason')" data-test="return-reason-input" /></div>
                                         <x-ui.button icon="arrow-uturn-left" wire:click="returnOrder" data-test="return-order">{{ __('purchases.return') }}</x-ui.button>

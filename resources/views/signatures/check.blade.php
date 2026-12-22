@@ -8,11 +8,11 @@
             @if ($found === null)
                 <p class="font-semibold text-status-critical" data-test="check-unknown">{{ __('signatures.check_unknown') }}</p>
             @else
-                <p class="font-semibold {{ $found['valid'] ? 'text-status-success' : 'text-status-critical' }}" data-test="{{ $found['valid'] ? 'check-valid' : 'check-tampered' }}">
-                    {{ $found['valid'] ? __('signatures.check_valid') : __('signatures.check_tampered') }}
+                <p @class(['font-semibold', 'text-status-good' => $found['state'] === 'valid', 'text-status-warn' => in_array($found['state'], ['changed', 'unbound'], true), 'text-status-critical' => $found['state'] === 'tampered']) data-test="check-{{ $found['state'] }}">
+                    {{ __('signatures.check_'.$found['state']) }}
                 </p>
                 <p>{{ __('signatures.check_who', ['name' => $found['name']]) }}</p>
-                <p>{{ __('signatures.check_what', ['paper' => __('signatures.papers.'.$found['signature']->document_type), 'id' => $found['signature']->document_id, 'role' => __('signatures.roles.'.$found['signature']->role)]) }}</p>
+                <p>{{ __('signatures.check_what', ['paper' => __('signatures.papers.'.$found['signature']->document_type), 'id' => $found['signature']->document_id, 'role' => \App\Services\Signatures\SignedPapers::roleLabel($found['signature']->role)]) }}</p>
                 <p dir="ltr" class="text-start">{{ $found['signature']->signed_at->format('d/m/Y H:i') }}</p>
             @endif
         </x-ui.panel>

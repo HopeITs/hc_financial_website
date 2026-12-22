@@ -3,6 +3,7 @@
 use App\Enums\FundSource;
 use App\Enums\RoleId;
 use App\Enums\VoucherStatus;
+use App\Livewire\ApprovalsInboxScreen;
 use App\Livewire\MySignature;
 use App\Livewire\Vouchers;
 use App\Models\DocumentSignature;
@@ -22,6 +23,7 @@ beforeEach(function () {
     createFinanceSchema();
     (require database_path('migrations/2026_10_24_110000_add_request_and_transfer_columns_to_gl_vouchers.php'))->up();
     (require database_path('migrations/2026_12_18_090000_create_signature_tables.php'))->up();
+    (require database_path('migrations/2026_12_22_090000_bind_signatures_to_their_papers.php'))->up();
     seedChartWithTestProjects();
 });
 
@@ -119,23 +121,81 @@ it('still approves without a PIN for a person who has no signature, and the prep
     $voucher = esVoucher($ann);
 
     Livewire::actingAs($ann)->withQueryParams(['voucher' => $voucher->id])->test(Vouchers::class)
-        ->assertSeeHtml('data-test="sign-prepared"')
+        ->assertSeeHtml('data-test="sign-paper"')
         ->set('signPin', '8642')
-        ->call('signPrepared')
-        ->assertSee(__('signatures.signed_notice', ['number' => $voucher->id]))
+        ->call('signPaper')
+        ->assertSet('failures', [])
+        ->assertSet('notice', __('signatures.signed_notice'))
         ->assertSeeHtml('data-test="signed-prepared"')
-        ->assertDontSeeHtml('data-test="sign-prepared"');
+        ->assertDontSeeHtml('data-test="sign-paper"');
 
     Livewire::actingAs($fatima)->withQueryParams(['voucher' => $voucher->id])->test(Vouchers::class)
         ->assertSeeHtml('data-test="no-signature-hint"')
         ->assertDontSeeHtml('data-test="approve-sign-pin"')
-        ->call('signPrepared')->assertForbidden();
+        ->call('signPaper')
+        ->assertSet('failures', [__('signatures.problem.none')]);
 
     Livewire::actingAs($fatima)->withQueryParams(['voucher' => $voucher->id])->test(Vouchers::class)
         ->call('approve');
 
     expect($voucher->fresh()->status)->toBe(VoucherStatus::Approved)
         ->and(DocumentSignature::query()->pluck('role')->all())->toBe(['prepared']);
+});
+
+it('takes the signature off a paper that changed after it was signed, and lets it be signed again', function () {
+    $ann = esUser(RoleId::Accountant, 'Ann');
+    esSignature($ann);
+    $voucher = esVoucher($ann);
+    $signatures = app(Signatures::class);
+    $first = $signatures->sign($ann, 'voucher', $voucher->id, '2468')[0];
+
+    expect($signatures->verify($first->code)['state'])->toBe('valid');
+
+    $voucher->update(['description' => 'Something else']);
+
+    expect($signatures->forDocument('voucher', $voucher->id))->toBe([])
+        ->and($signatures->verify($first->code)['state'])->toBe('changed');
+    $this->actingAs($ann)->get(route('signatures.check', $first->code))->assertOk()->assertSeeHtml('data-test="check-changed"');
+
+    $second = $signatures->sign($ann, 'voucher', $voucher->id, '2468')[0];
+
+    expect($signatures->forDocument('voucher', $voucher->id)['prepared']['code'])->toBe($second->code)
+        ->and($signatures->verify($first->code)['state'])->toBe('changed');
+});
+
+it('leaves the papers already signed as they were when a person changes their signature', function () {
+    $ann = esUser(RoleId::Accountant, 'Ann');
+    esSignature($ann);
+    $voucher = esVoucher($ann);
+    $signatures = app(Signatures::class);
+    $signatures->sign($ann, 'voucher', $voucher->id, '2468');
+
+    $other = 'data:image/png;base64,'.base64_encode("\x89PNG\r\n\x1a\nanother");
+    $signatures->setUp($ann, $other, '1357', '1357', '2468');
+
+    expect($signatures->forDocument('voucher', $voucher->id)['prepared']['image'])->toBe(SIGNATURE_PNG);
+});
+
+it('asks for the PIN on the approvals page too, and signs what is approved there', function () {
+    $ann = esUser(RoleId::Accountant, 'Ann');
+    $fatima = esUser(RoleId::FinancialManager, 'Fatima');
+    esSignature($fatima);
+    $first = esVoucher($ann);
+    $second = esVoucher($ann);
+
+    $page = Livewire::actingAs($fatima)->test(ApprovalsInboxScreen::class)
+        ->assertSeeHtml('data-test="inbox-pin"')
+        ->call('approve', 'vouchers', $first->id)
+        ->assertSet('problems', [__('signatures.problem.wrong_pin')])
+        ->call('approveEverything')
+        ->assertSet('problems', [__('signatures.problem.wrong_pin')]);
+
+    expect(Voucher::query()->where('status', VoucherStatus::Approved->value)->count())->toBe(0);
+
+    $page->set('signPin', '2468')->call('approveEverything')->assertSet('problems', [])->assertSet('signPin', '');
+
+    expect($first->fresh()->status)->toBe(VoucherStatus::Approved)
+        ->and(DocumentSignature::query()->where('role', 'approved')->pluck('document_id')->all())->toEqualCanonicalizing([$first->id, $second->id]);
 });
 
 it('locks signing for a while after five wrong PINs, even with the right one', function () {

@@ -445,6 +445,8 @@
                         </table>
                     </x-ui.scroll-table>
 
+                    <x-signatures.panel :signed="$signed" :may-sign="$maySign" :hint="$mayApprove && ! $hasSignature" />
+
                     <x-ui.action-bar data-test="payroll-actions">
                         @if ($draft && $canEdit)
                             <x-ui.button icon="check" wire:click="saveLines" data-test="save-lines">{{ __('payroll.save_lines') }}</x-ui.button>
@@ -456,6 +458,9 @@
                         @endif
 
                         @if ($mayApprove)
+                            @if ($hasSignature)
+                                <x-signatures.pin />
+                            @endif
                             <x-ui.button tone="primary" icon="check" wire:click="approve" data-test="approve-payroll">{{ __('payroll.approve') }}</x-ui.button>
                             <div class="w-72"><x-ui.form-input wire:model="returnReason" :label="__('payroll.return_reason')" /></div>
                             <x-ui.button icon="arrow-uturn-left" wire:click="returnPayroll" data-test="return-payroll">{{ __('payroll.return') }}</x-ui.button>

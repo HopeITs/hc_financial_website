@@ -21,6 +21,13 @@
         </div>
     @endif
 
+    @if ($needsPin)
+        <x-ui.panel class="flex flex-wrap items-end gap-3 p-4" data-test="inbox-pin">
+            <x-signatures.pin />
+            <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('signatures.inbox_hint') }}</p>
+        </x-ui.panel>
+    @endif
+
     @forelse ($inbox as $kind => $items)
         <x-ui.panel :title="__('approvals.kinds.'.$kind)" :count="count($items)" data-test="kind-{{ $kind }}">
             <x-slot:toolbar>

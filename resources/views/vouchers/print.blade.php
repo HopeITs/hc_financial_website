@@ -14,7 +14,7 @@
             th { background: #eee; font-weight: 600; }
             .num { text-align: end; direction: ltr; font-variant-numeric: tabular-nums; }
             .sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin-top: 56px; }
-            .sign div { border-top: 1px solid #111; padding-top: 4px; text-align: center; font-size: 12px; }
+            .sign > div { border-top: 1px solid #111; padding-top: 4px; text-align: center; font-size: 12px; }
             .sign img { display: block; height: 56px; margin: 0 auto 4px; }
             .sign small { display: block; font-size: 10px; }
             .bar { margin-bottom: 16px; }
@@ -80,19 +80,23 @@
         </table>
 
         <div class="sign">
-            @foreach (['prepared' => 'vouchers.prepared_by', 'approved' => 'vouchers.approved_by'] as $role => $caption)
-                @isset($signed[$role])
-                    <div data-test="print-signed-{{ $role }}">
-                        @if ($signed[$role]['image'])
-                            <img src="{{ $signed[$role]['image'] }}" alt="{{ $signed[$role]['name'] }}">
+            @foreach (['prepared' => 'vouchers.prepared_by', 'approved' => 'vouchers.approved_by'] as $box => $caption)
+                <div>
+                    {{-- A large donor receipt has a first approver before the last one; both sign the same box. --}}
+                    @foreach ($signed as $role => $signature)
+                        @if ($role === $box || str_starts_with($role, $box.'_'))
+                            <div data-test="print-signed-{{ $role }}">
+                                @if ($signature['image'])
+                                    <img src="{{ $signature['image'] }}" alt="{{ $signature['name'] }}">
+                                @endif
+                                {{ $signature['name'] }}
+                                <small dir="ltr">{{ $signature['signed_at']->format('d/m/Y H:i') }} · {{ __('signatures.code') }} {{ $signature['code'] }}</small>
+                                <small dir="ltr">{{ route('signatures.check', $signature['code']) }}</small>
+                            </div>
                         @endif
-                        {{ __($caption) }}: {{ $signed[$role]['name'] }}
-                        <small dir="ltr">{{ $signed[$role]['signed_at']?->format('d/m/Y H:i') }} · {{ __('signatures.code') }} {{ $signed[$role]['code'] }}</small>
-                        <small dir="ltr">{{ route('signatures.check', $signed[$role]['code']) }}</small>
-                    </div>
-                @else
-                    <div>{{ __($caption) }}</div>
-                @endisset
+                    @endforeach
+                    {{ __($caption) }}
+                </div>
             @endforeach
             <div>{{ __('vouchers.received_by') }}</div>
         </div>

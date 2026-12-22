@@ -8,6 +8,8 @@ use App\Models\MicroPurchase;
 use App\Models\User;
 use App\Services\Loans\MicroFiles;
 use App\Services\Loans\MicroPurchases;
+use App\Services\Signatures\Signatures;
+use App\Services\Signatures\SignedPapers;
 use App\Support\AmountInWords;
 use App\Support\Money;
 use Illuminate\Contracts\View\View;
@@ -45,6 +47,7 @@ class MicroFilePrintController extends Controller
             'words' => ['ar' => $words->arabic($total, $found->currency), 'en' => $words->english($total, $found->currency)],
             'usdValue' => $files->usdValue($found),
             'names' => $names,
+            'signed' => app(Signatures::class)->forDocument(SignedPapers::MICRO, (string) $found->id),
             'donor' => Donor::forProject($found->project, $found->funder),
             'delivered' => $this->delivered($totals['invoiced'], $found->currency, $words),
         ]);

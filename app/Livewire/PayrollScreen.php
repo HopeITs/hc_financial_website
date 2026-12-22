@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Enums\ScreenAction;
+use App\Livewire\Concerns\SignsPapers;
 use App\Models\Contract;
 use App\Models\GlProject;
 use App\Models\Payroll;
@@ -16,6 +17,7 @@ use App\Services\Payroll\PayrollException;
 use App\Services\Payroll\HrProjects;
 use App\Services\Payroll\HrStaff;
 use App\Services\Payroll\Payrolls;
+use App\Services\Signatures\SignedPapers;
 use App\Support\DataLinks;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
@@ -35,6 +37,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class PayrollScreen extends Component
 {
+    use SignsPapers;
+
     /** `payrolls`, `staff`, or `splits` (the salary split, for those who may see it). */
     #[Url]
     public string $tab = 'payrolls';
@@ -231,9 +235,25 @@ class PayrollScreen extends Component
         $this->guard(ScreenAction::Approve);
 
         $this->attempt(function () use ($payrolls): void {
-            $this->load($payrolls->approve($this->user(), $this->current()));
+            $refused = $this->pinProblems();
+            if ($refused !== []) {
+                throw new PayrollException($refused);
+            }
+
+            $payroll = $payrolls->approve($this->user(), $this->current());
+            $this->signApproved(SignedPapers::PAYROLL, (string) $payroll->id);
+            $this->load($payroll);
             $this->notice = __('payroll.approved');
         });
+    }
+
+    /** The person signs their own box of the payroll with their PIN: the one who prepared it, or who approved it. */
+    public function signPaper(): void
+    {
+        $this->guard(ScreenAction::View);
+        $this->clearFeedback();
+        $this->problems = $this->signWithPin(SignedPapers::PAYROLL, (string) $this->current()->id);
+        $this->notice = $this->problems === [] ? __('signatures.signed_notice') : null;
     }
 
     public function returnPayroll(Payrolls $payrolls): void
@@ -427,6 +447,7 @@ class PayrollScreen extends Component
             'canCreate' => $user->canOnScreen('payroll', ScreenAction::Create),
             'canEdit' => $user->canOnScreen('payroll', ScreenAction::Edit),
             'canDelete' => $user->canOnScreen('payroll', ScreenAction::Delete),
+            ...$this->signingState(SignedPapers::PAYROLL, $current !== null ? (string) $current->id : null),
             'mayApprove' => $current !== null && $user->canOnScreen('payroll', ScreenAction::Approve) && $payrolls->mayApprove($user, $current),
             'cashAccounts' => $current !== null && $current->status === Payroll::APPROVED
                 ? $vouchers->cashAccounts()->filter(fn ($account): bool => $account->currency === $current->pay_currency)->map(fn ($account): string => $account->code.' · '.($arabic ? $account->name_ar : $account->name_en))->all()

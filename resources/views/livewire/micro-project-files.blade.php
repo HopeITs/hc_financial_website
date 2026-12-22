@@ -277,11 +277,17 @@
                             <p class="mt-2 text-sm text-status-warn" data-test="waiting-for">{{ __('micro.waiting_for', ['role' => $nextRole->label()]) }}</p>
                         @endif
 
+                        <div class="mt-3">
+                            <x-signatures.panel :signed="$signed" :may-sign="$maySign" :hint="$canApprove && ! $hasSignature" />
+                        </div>
                         <div class="mt-3 flex flex-wrap items-end gap-2">
                             @if ($editable && $canEdit)
                                 <x-ui.button tone="primary" icon="paper-airplane" wire:click="submit" wire:confirm="{{ __('micro.submit_confirm') }}" data-test="submit">{{ __('micro.submit') }}</x-ui.button>
                             @endif
                             @if ($canApprove)
+                                @if ($hasSignature)
+                                    <x-signatures.pin />
+                                @endif
                                 <x-ui.button tone="primary" icon="check" wire:click="approve" wire:confirm="{{ __('micro.approve_confirm') }}" data-test="approve">{{ __('micro.approve') }}</x-ui.button>
                             @endif
                             @if ($canApprove || (in_array($current->stage, ['draft', 'returned', 'submitted', 'approved'], true) && $canEdit))
