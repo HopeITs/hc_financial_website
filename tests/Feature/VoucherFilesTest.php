@@ -73,6 +73,8 @@ it('refuses a file of another kind, and takes a file off only while the voucher 
         ->set('newFiles', [UploadedFile::fake()->create('script.exe', 10)])
         ->call('attachFiles')
         ->assertHasErrors('newFiles.0')
+        ->assertSet('newFiles', [])
+        ->assertSee(__('ledger.builder.files_type'))
         ->set('newFiles', [UploadedFile::fake()->create('receipt.jpg', 50, 'image/jpeg')])
         ->call('attachFiles')
         ->assertHasNoErrors();
