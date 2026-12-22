@@ -2,7 +2,7 @@
     <x-ui.page-header :title="__('signatures.title')" :subtitle="__('signatures.intro')" />
 
     @if ($notice)
-        <div class="rounded-lg border border-status-success px-4 py-2 text-sm text-status-success" role="status" data-test="notice">{{ $notice }}</div>
+        <div class="rounded-lg border border-status-good px-4 py-2 text-sm text-status-good" role="status" data-test="notice">{{ $notice }}</div>
     @endif
     @if ($failures !== [])
         <div class="rounded-lg border border-status-critical bg-status-critical-soft px-4 py-2 text-sm text-status-critical" role="alert" data-test="failures">

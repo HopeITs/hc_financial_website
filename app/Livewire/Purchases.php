@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Enums\ScreenAction;
+use App\Livewire\Concerns\SignsPapers;
 use App\Models\GlBudgetLine;
 use App\Models\GlProject;
 use App\Models\Purchase;
@@ -13,6 +14,7 @@ use App\Services\Ledger\VoucherAttachments;
 use App\Services\Projects\ProjectAccess;
 use App\Services\Purchasing\PurchaseFiles;
 use App\Services\Purchasing\PurchasePayments;
+use App\Services\Signatures\SignedPapers;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
@@ -33,6 +35,7 @@ use Livewire\WithFileUploads;
 #[Layout('components.layouts.app')]
 class Purchases extends Component
 {
+    use SignsPapers;
     use WithFileUploads;
 
     public const SCAN_RULES = ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'];
@@ -220,6 +223,11 @@ class Purchases extends Component
         $this->guard(ScreenAction::Approve);
         $this->clearFeedback();
 
+        $this->problems = $this->pinProblems();
+        if ($this->problems !== []) {
+            return;
+        }
+
         try {
             $purchase = $files->approve($this->user(), $this->current() ?? abort(404));
         } catch (EntryException $refused) {
@@ -228,8 +236,19 @@ class Purchases extends Component
             return;
         }
 
+        $this->signApproved(SignedPapers::PURCHASE, (string) $purchase->id);
         $this->notice = $purchase->stage === Purchase::ORDERED ? __('purchases.order_approved') : __('purchases.approval_recorded');
         $this->load($purchase);
+    }
+
+    /** The person signs their own box of the order with their PIN: the one who prepared it, or who approved it. */
+    public function signPaper(): void
+    {
+        $this->guard(ScreenAction::View);
+        $this->clearFeedback();
+        $purchase = $this->current() ?? abort(404);
+        $this->problems = $this->signWithPin(SignedPapers::PURCHASE, (string) $purchase->id);
+        $this->notice = $this->problems === [] ? __('signatures.signed_notice') : null;
     }
 
     public function returnOrder(PurchaseFiles $files): void
@@ -343,6 +362,7 @@ class Purchases extends Component
             'advances' => $current !== null && $current->stage === Purchase::RECEIVED ? $payments->advancesFor($current) : [],
             'cashAccounts' => $current !== null && $current->stage === Purchase::RECEIVED ? $vouchers->cashAccounts()->filter(fn ($account): bool => $account->currency === $current->currency)->map(fn ($account): string => $account->code.' · '.(app()->getLocale() === 'ar' ? $account->name_ar : $account->name_en))->all() : [],
             'forms' => $current !== null ? $this->formsOf($current) : [],
+            ...$this->signingState(SignedPapers::PURCHASE, $current !== null ? (string) $current->id : null),
         ]);
     }
 

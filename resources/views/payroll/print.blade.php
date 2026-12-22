@@ -14,6 +14,7 @@
         <title>{{ $t($form === 'summary' ? 'summary_title' : 'payslip_title') }} · {{ $payroll->project_code }} · {{ $payroll->month->format('m/Y') }}</title>
         @vite(['resources/css/app.css'])
         <link rel="stylesheet" href="{{ asset('css/purchase-forms.css') }}">
+        <link rel="stylesheet" href="{{ asset('css/signatures.css') }}">
     </head>
     <body class="pf-sheet" data-test="payroll-print-{{ $form }}">
         <div class="pf-bar">
@@ -51,7 +52,7 @@
                     </table>
                     <table class="pf-table pf-signs">
                         <thead><tr><th>{{ $t('accountant') }}</th><th>{{ $t('hr') }}</th><th>{{ $t('finance_manager') }}</th></tr></thead>
-                        <tbody><tr><td>{{ $preparer }}</td><td></td><td>{{ collect($payroll->approvals ?? [])->pluck('name')->implode(' / ') }}</td></tr></tbody>
+                        <tbody><tr><td>{{ $preparer }}<span class="sg-corner"><x-signatures.stamp :signature="$signed['prepared'] ?? null" role="prepared" /></span></td><td></td><td>{{ collect($payroll->approvals ?? [])->pluck('name')->implode(' / ') }}<span class="sg-corner">@foreach (\Illuminate\Support\Arr::except($signed, 'prepared') as $role => $signature)<x-signatures.stamp :signature="$signature" :role="$role" />@endforeach</span></td></tr></tbody>
                     </table>
                 </div>
             </section>
@@ -96,7 +97,7 @@
                         <p class="pf-text">{{ $t('confirm', ['accountant' => $preparer, 'period' => $period]) }}</p>
                         <table class="pf-table pf-signs">
                             <thead><tr><th>{{ $t('accountant') }}</th><th>{{ $t('hr') }}</th><th>{{ $t('staff_signature') }}</th></tr></thead>
-                            <tbody><tr><td>{{ $preparer }}</td><td></td><td>{{ $line->name }}</td></tr></tbody>
+                            <tbody><tr><td>{{ $preparer }}<span class="sg-corner"><x-signatures.stamp :signature="$signed['prepared'] ?? null" role="prepared" /></span></td><td></td><td>{{ $line->name }}</td></tr></tbody>
                         </table>
                     </div>
                 </section>

@@ -13,6 +13,9 @@
     $programManager = $managers[\App\Enums\RoleId::ProgramManager->value] ?? '';
     $financeManager = $managers[\App\Enums\RoleId::FinancialManager->value] ?? '';
     $purchasing = (string) ($file->purchases->firstWhere('kind', 'advance')?->person ?? '');
+    // The managers' electronic signatures on the payment order (2026-12-22).
+    $managerSigned = $signed['approved_'.\App\Enums\RoleId::ProgramManager->value] ?? null;
+    $financeSigned = $signed['approved_'.\App\Enums\RoleId::FinancialManager->value] ?? null;
     // The rows a form has no room for go on a page of their own, on the letterhead.
     $rooms = ['order' => 7, 'purchase' => 15, 'quote' => 11];
     $rows = match ($form) {
@@ -40,6 +43,7 @@
         <title>{{ $ar('titles.'.$form) }} · {{ $name }}</title>
         @vite(['resources/css/app.css'])
         <link rel="stylesheet" href="{{ asset('css/micro-forms.css') }}">
+        <link rel="stylesheet" href="{{ asset('css/signatures.css') }}">
     </head>
     <body class="mf-sheet" data-test="micro-print-{{ $form }}">
         <div class="mf-bar">
@@ -65,6 +69,8 @@
                 <span class="mf-field mf-order-instalment"><x-money :amount="$file->instalment_amount" :currency="$file->currency" /></span>
                 <span class="mf-field mf-center mf-order-sign-manager">{{ $programManager }}</span>
                 <span class="mf-field mf-center mf-order-sign-finance">{{ $financeManager }}</span>
+                <x-signatures.stamp class="sg-order-manager" :signature="$managerSigned" role="manager" />
+                <x-signatures.stamp class="sg-order-finance" :signature="$financeSigned" role="finance" />
                 @if ((float) $file->extra_amount > 0)
                     <span class="mf-field mf-order-extra"><x-money :amount="$file->extra_amount" /></span>
                     <span class="mf-field mf-order-extra-reason">{{ $file->extra_reason }}</span>
@@ -115,8 +121,8 @@
                     <p>{{ $ar('beneficiary_sign') }}</p>
                 </div>
                 <div class="mf-purchase-signs">
-                    <span>{{ $ar('micro_manager') }}</span>
-                    <span>{{ $ar('financial_manager') }}</span>
+                    <span>{{ $ar('micro_manager') }}<x-signatures.stamp class="sg-under" :signature="$managerSigned" role="manager" /></span>
+                    <span>{{ $ar('financial_manager') }}<x-signatures.stamp class="sg-under" :signature="$financeSigned" role="finance" /></span>
                     <span>{{ $ar('purchasing_officer') }}</span>
                 </div>
             </section>

@@ -1,0 +1,66 @@
+/*
+ * An electronic signature on a printed form (finance request of 2026-12-22): the image, the day and the code that checks
+ * it. A plain stylesheet served as it is, like the forms' own, so it needs no build.
+ */
+
+.sg-stamp {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    white-space: normal;
+    line-height: 1.15;
+}
+
+.sg-stamp img {
+    display: block;
+    max-width: 24mm;
+    height: 9mm;
+    object-fit: contain;
+}
+
+.sg-stamp small {
+    display: block;
+    font-size: 5.5pt;
+    font-weight: 400;
+}
+
+/* In a signature cell of the letterhead forms the stamps stand at its far end, so the form keeps its height. */
+.pf-signs td {
+    position: relative;
+}
+
+.sg-corner {
+    position: absolute;
+    right: 1mm;
+    bottom: 0.5mm;
+    display: flex;
+    gap: 1mm;
+    white-space: normal;
+}
+
+/* Three approvers in one cell leave room for the names. */
+.sg-corner .sg-stamp img {
+    max-width: 19mm;
+}
+
+/* The micro-project payment order: beside each manager's name, on the original form. */
+.sg-order-manager,
+.sg-order-finance {
+    position: absolute;
+    top: 138mm;
+    width: 28mm;
+}
+
+.sg-order-manager {
+    left: 116mm;
+}
+
+.sg-order-finance {
+    left: 64mm;
+}
+
+/* Under a manager's title on the micro-project purchase list. */
+.sg-under {
+    display: flex;
+    margin-top: 1mm;
+}

@@ -18,6 +18,7 @@ use App\Services\Ledger\VoucherApprovals;
 use App\Services\Payroll\PayrollException;
 use App\Services\Payroll\Payrolls;
 use App\Services\Search\GlobalSearch;
+use App\Services\Signatures\Signatures;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -134,6 +135,47 @@ it('shows the payroll and prints the summary and the payslips', function () {
         ->assertOk()->assertSee('Payroll Summary');
 
     $this->actingAs(prUser(RoleId::Cashier, 'Carl'))->get(route('people.payroll'))->assertForbidden();
+});
+
+it('signs the payroll on its approval, and prints the signatures until it is sent back', function () {
+    (require database_path('migrations/2026_12_18_090000_create_signature_tables.php'))->up();
+    (require database_path('migrations/2026_12_22_090000_bind_signatures_to_their_papers.php'))->up();
+    prStaff();
+    $ann = prUser(RoleId::Accountant, 'Ann');
+    $fatima = prUser(RoleId::FinancialManager, 'Fatima');
+    $png = 'data:image/png;base64,'.base64_encode("\x89PNG\r\n\x1a\nsigned");
+    $signatures = app(Signatures::class);
+    $signatures->setUp($ann, $png, '1357', '1357');
+    $signatures->setUp($fatima, $png, '2468', '2468');
+    $payrolls = app(Payrolls::class);
+    $payroll = $payrolls->open($ann, 'F2F', '2026-10', 'USD');
+
+    // A payroll still being prepared has nothing to sign.
+    expect($signatures->unsignedBoxes($ann, 'payroll', (string) $payroll->id))->toBe([]);
+    $payrolls->submit($payroll);
+
+    Livewire::actingAs($ann)->withQueryParams(['payroll' => (string) $payroll->id])->test(PayrollScreen::class)
+        ->assertSeeHtml('data-test="sign-paper"')
+        ->set('signPin', '1357')->call('signPaper')
+        ->assertSet('problems', [])
+        ->assertSeeHtml('data-test="signed-prepared"');
+
+    Livewire::actingAs($fatima)->withQueryParams(['payroll' => (string) $payroll->id])->test(PayrollScreen::class)
+        ->set('signPin', '0000')->call('approve')
+        ->assertSet('problems', [__('signatures.problem.wrong_pin')])
+        ->set('signPin', '2468')->call('approve')
+        ->assertSet('problems', []);
+
+    expect($payroll->refresh()->status)->toBe(Payroll::APPROVED)
+        ->and(array_keys($signatures->forDocument('payroll', (string) $payroll->id)))->toBe(['prepared', 'approved_4']);
+
+    $this->actingAs($ann)->get(route('people.payroll.print', ['payroll' => $payroll->id, 'form' => 'summary']))
+        ->assertOk()->assertSeeHtml('data-test="print-signed-prepared"')->assertSeeHtml('data-test="print-signed-approved_4"');
+    $this->actingAs($ann)->get(route('people.payroll.print', ['payroll' => $payroll->id, 'form' => 'payslips']))
+        ->assertOk()->assertSeeHtml('data-test="print-signed-prepared"');
+
+    $payroll->update(['status' => Payroll::DRAFT, 'approvals' => []]);
+    expect($signatures->forDocument('payroll', (string) $payroll->id))->toBe([]);
 });
 
 it('prints one employee\'s payslip on its own, from that employee\'s row', function () {

@@ -6,6 +6,8 @@ use App\Models\Purchase;
 use App\Models\User;
 use App\Services\Projects\ProjectAccess;
 use App\Services\Purchasing\PurchaseFiles;
+use App\Services\Signatures\Signatures;
+use App\Services\Signatures\SignedPapers;
 use Illuminate\Contracts\View\View;
 
 /**
@@ -40,6 +42,7 @@ class PurchasePrintController extends Controller
             'orderTotal' => $orderTotal,
             'orderUsd' => $orderTotal !== null ? $files->usd($found, $orderTotal) : null,
             'names' => $names,
+            'signed' => app(Signatures::class)->forDocument(SignedPapers::PURCHASE, (string) $found->id),
         ]);
     }
 

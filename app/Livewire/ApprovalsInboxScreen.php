@@ -3,8 +3,11 @@
 namespace App\Livewire;
 
 use App\Enums\ScreenAction;
+use App\Livewire\Concerns\SignsPapers;
 use App\Models\User;
 use App\Services\Home\ApprovalsInbox;
+use App\Services\Signatures\Signatures;
+use App\Services\Signatures\SignedPapers;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
@@ -18,6 +21,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class ApprovalsInboxScreen extends Component
 {
+    use SignsPapers;
+
     public ?string $notice = null;
 
     /** @var list<string> */
@@ -29,7 +34,7 @@ class ApprovalsInboxScreen extends Component
     public function approve(ApprovalsInbox $inbox, string $kind, string $id): void
     {
         $this->clearFeedback();
-        $refused = $inbox->approve($this->user(), $kind, $id);
+        $refused = $this->pinProblemsFor([$kind]) ?: $this->approveItem($inbox, $kind, $id);
 
         if ($refused !== []) {
             $this->problems = $refused;
@@ -46,8 +51,13 @@ class ApprovalsInboxScreen extends Component
         $this->clearFeedback();
         $done = 0;
 
+        $this->problems = $this->pinProblemsFor([$kind]);
+        if ($this->problems !== []) {
+            return;
+        }
+
         foreach ($inbox->for($this->user())[$kind] ?? [] as $item) {
-            $refused = $inbox->approve($this->user(), $kind, $item['id']);
+            $refused = $this->approveItem($inbox, $kind, $item['id']);
 
             if ($refused === []) {
                 $done++;
@@ -78,8 +88,13 @@ class ApprovalsInboxScreen extends Component
         $done = 0;
         $left = [];
 
+        $this->problems = $this->pinProblemsFor(array_column($items, 'kind'));
+        if ($this->problems !== []) {
+            return;
+        }
+
         foreach ($items as $item) {
-            $refused = $inbox->approve($this->user(), $item['kind'], $item['id']);
+            $refused = $this->approveItem($inbox, $item['kind'], $item['id']);
 
             if ($refused === []) {
                 $done++;
@@ -91,6 +106,30 @@ class ApprovalsInboxScreen extends Component
 
         $this->selected = $left;
         $this->notice = trans_choice('approvals.approved_many', $done, ['count' => $done]);
+    }
+
+    /**
+     * The approvals here sign their papers as on the papers' own screens (finance request of 2026-12-22), so they need the
+     * PIN of a person who has a signature. The project requests are not signed papers and need none.
+     *
+     * @param  list<string>  $kinds
+     * @return list<string>
+     */
+    private function pinProblemsFor(array $kinds): array
+    {
+        return array_intersect($kinds, array_keys(SignedPapers::INBOX)) !== [] ? $this->pinProblems() : [];
+    }
+
+    /** @return list<string> why the item could not be approved; empty when it was, and its paper is signed */
+    private function approveItem(ApprovalsInbox $inbox, string $kind, string $id): array
+    {
+        $refused = $inbox->approve($this->user(), $kind, $id);
+
+        if ($refused === [] && isset(SignedPapers::INBOX[$kind])) {
+            $this->signApproved(SignedPapers::INBOX[$kind], $id);
+        }
+
+        return $refused;
     }
 
     /** @return list<array{kind: string, id: string, title: string}> everything waiting, as the list shows it */
@@ -111,7 +150,12 @@ class ApprovalsInboxScreen extends Component
     {
         abort_unless($this->user()->canOnScreen('inbox', ScreenAction::View), 403);
 
-        return view('livewire.approvals-inbox', ['inbox' => array_filter($inbox->for($this->user()))]);
+        $waiting = array_filter($inbox->for($this->user()));
+
+        return view('livewire.approvals-inbox', [
+            'inbox' => $waiting,
+            'needsPin' => array_intersect_key($waiting, SignedPapers::INBOX) !== [] && app(Signatures::class)->hasSignature($this->user()),
+        ]);
     }
 
     private function clearFeedback(): void

@@ -17,18 +17,23 @@ use Illuminate\Support\Carbon;
  * @property string $code
  * @property string $digest
  * @property Carbon $signed_at
+ * @property string|null $content the fingerprint of the paper as it was signed (SignedPapers)
+ * @property string|null $image the signature as it looked that day, decrypted on reading
  */
 class DocumentSignature extends Model
 {
     protected $table = 'web_signatures';
 
-    protected $fillable = ['user_id', 'document_type', 'document_id', 'role', 'code', 'digest', 'signed_at'];
+    protected $fillable = ['user_id', 'document_type', 'document_id', 'role', 'code', 'digest', 'signed_at', 'content', 'image'];
+
+    protected $hidden = ['image'];
 
     protected function casts(): array
     {
         return [
             'user_id' => 'integer',
             'signed_at' => 'datetime',
+            'image' => 'encrypted',
         ];
     }
 }

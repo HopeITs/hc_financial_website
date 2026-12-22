@@ -15,6 +15,7 @@ use App\Services\Ledger\VoucherApprovals;
 use App\Services\Purchasing\PurchaseFiles;
 use App\Services\Purchasing\PurchasePayments;
 use App\Services\Search\GlobalSearch;
+use App\Services\Signatures\Signatures;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
@@ -244,6 +245,39 @@ it('shows the purchase files screen and prints its forms', function () {
     }
 
     $this->actingAs(puUser(RoleId::Employee, 'Emp'))->get(route('operations.purchases'))->assertForbidden();
+});
+
+it('signs the purchase order on its approval, and again only when it is approved again', function () {
+    (require database_path('migrations/2026_12_18_090000_create_signature_tables.php'))->up();
+    (require database_path('migrations/2026_12_22_090000_bind_signatures_to_their_papers.php'))->up();
+    $ann = puUser(RoleId::Accountant, 'Ann');
+    $fatima = puUser(RoleId::FinancialManager, 'Fatima');
+    $paula = puUser(RoleId::ProgramManager, 'Paula');
+    $signatures = app(Signatures::class);
+    $signatures->setUp($fatima, 'data:image/png;base64,'.base64_encode("\x89PNG\r\n\x1a\nsigned"), '2468', '2468');
+    $files = app(PurchaseFiles::class);
+    $purchase = puPurchase($ann);
+    puQuote($ann, $purchase, 'Al Nour', ['55', '90']);
+    puQuote($ann, $purchase, 'Al Amal', ['48', '95']);
+    $files->submitOrder($purchase->refresh(), $purchase->quotes()->where('supplier', 'Al Amal')->sole()->id, 'Lowest price', '25');
+    $files->approve($paula, $purchase->refresh());
+
+    Livewire::actingAs($fatima)->withQueryParams(['file' => (string) $purchase->id])->test(Purchases::class)
+        ->assertSeeHtml('data-test="approve-sign-pin"')
+        ->call('approve')
+        ->assertSet('problems', [__('signatures.problem.wrong_pin')])
+        ->set('signPin', '2468')->call('approve')
+        ->assertSet('problems', [])
+        ->assertSeeHtml('data-test="signed-approved_4"');
+
+    $this->actingAs($ann)->get(route('operations.purchases.print', ['purchase' => $purchase->id, 'form' => 'po']))
+        ->assertOk()->assertSeeHtml('data-test="print-signed-approved_4"');
+
+    // What is received later is not part of what was signed; the prices are.
+    $purchase->refresh()->update(['invoice_number' => 'F-77', 'receipt_remarks' => 'All good']);
+    expect($signatures->forDocument('purchase', (string) $purchase->id))->toHaveKey('approved_4');
+    $purchase->update(['other_charges' => '30']);
+    expect($signatures->forDocument('purchase', (string) $purchase->id))->toBe([]);
 });
 
 it('finds a purchase file from the search, by number or supplier', function () {
