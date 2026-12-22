@@ -28,7 +28,7 @@ return [
         // The day's work: requests, purchases, advances, recurring payments, project revenues, and the warehouses and
         // fixed assets. Their page and the approvals waiting for the person are reached from the home page and the
         // top bar. Each screen's address is under its group (finance clean-up of 2026-12-18; see `moved`).
-        'operations' => ['inbox', 'operations', 'requests', 'purchases', 'advance', 'recurring', 'revenues', 'assets'],
+        'operations' => ['inbox', 'operations', 'requests', 'purchases', 'advance', 'recurring', 'revenues', 'assets', 'filecenter'],
         // The staff and their pay: the register of staff and contracts and the salary split are the payroll's tabs.
         'people' => ['payroll', 'salaries'],
         // The treasury's daily and monthly work; "My till" first, the cashier's day in one page.
@@ -72,6 +72,8 @@ return [
         'recurring' => 'operations/recurring',
         'revenues' => 'operations/revenues',
         'assets' => 'operations/assets',
+        // Every operation's papers in one place, to find and download (2026-12-22).
+        'filecenter' => 'operations/files',
         'reports' => 'reports',
         'payroll' => 'people/payroll',
 

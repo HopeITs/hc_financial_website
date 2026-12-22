@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MicroLoan;
 use App\Models\MicroPurchase;
 use App\Models\MicroQuote;
+use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -20,6 +22,10 @@ class MicroFileDocumentController extends Controller
             'invoice' => MicroPurchase::query()->findOrFail($id),
             default => abort(404),
         };
+
+        // A project manager only reaches the files of their own projects (2026-12-22), as on the files' page.
+        $user = auth()->user();
+        abort_unless($user instanceof User && MicroLoan::query()->visibleTo($user)->whereKey($document->loan_id)->exists(), 404);
 
         abort_if($document->stored_path === null || ! Storage::disk('local')->exists($document->stored_path), 404);
 
