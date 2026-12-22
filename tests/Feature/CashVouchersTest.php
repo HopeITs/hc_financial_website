@@ -12,6 +12,7 @@ use App\Models\Voucher;
 use App\Models\VoucherLine;
 use App\Models\WebUserRole;
 use App\Services\Treasury\MonthlyRates;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 
@@ -211,3 +212,16 @@ it('opens the entry screens for the preparing roles only', function () {
         ->call('save')
         ->assertForbidden();
 });
+
+it('empties a refused choice of files, so the next good file is taken', function (string $screen) {
+    Livewire::actingAs(cvUser(RoleId::Accountant, 'Ann'))->test($screen)
+        ->set('attachments', [UploadedFile::fake()->create('script.exe', 10)])
+        ->call('save')
+        ->assertHasErrors('attachments.0')
+        ->assertSet('attachments', [])
+        ->assertSee(__('ledger.builder.files_type'))
+        ->set('attachments', [UploadedFile::fake()->create('receipt.jpg', 50, 'image/jpeg')])
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertCount('attachments', 1);
+})->with([PaymentVoucher::class, ReceiptVoucher::class]);

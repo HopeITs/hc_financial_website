@@ -7,6 +7,7 @@ use App\Enums\VoucherStatus;
 use App\Enums\VoucherType;
 use App\Livewire\Concerns\HasMonthFilter;
 use App\Livewire\Concerns\SignsPapers;
+use App\Livewire\Concerns\ValidatesChosenFiles;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Models\VoucherAttachment;
@@ -33,7 +34,6 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -53,6 +53,7 @@ class Vouchers extends Component
 {
     use HasMonthFilter;
     use SignsPapers;
+    use ValidatesChosenFiles;
     use WithFileUploads;
     use WithPagination;
 
@@ -321,22 +322,14 @@ class Vouchers extends Component
     /**
      * Keeps files with the voucher shown, whatever its state (finance request of 2026-12-18: the invoice, the receipt or
      * the signed paper of every movement): a file changes no amount, so an approved voucher takes one too. Each file
-     * goes to the voucher's history. A refused choice is emptied: the field adds each new choice to the list, so a
-     * refused file would otherwise block every file chosen after it.
+     * goes to the voucher's history.
      */
     public function attachFiles(VoucherAttachments $attachments): void
     {
         Gate::authorize('screen', ['vouchers', 'create']);
         $voucher = $this->shownVoucher();
         abort_if($voucher->status === VoucherStatus::Replaced, 403);
-
-        try {
-            $this->validate($attachments->rules('newFiles'), $attachments->messages('newFiles'));
-        } catch (ValidationException $e) {
-            $this->newFiles = [];
-
-            throw $e;
-        }
+        $this->validateChosenFiles('newFiles', $attachments->rules('newFiles'), $attachments->messages('newFiles'));
 
         if ($this->newFiles === []) {
             return;

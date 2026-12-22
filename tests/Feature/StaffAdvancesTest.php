@@ -11,6 +11,7 @@ use App\Models\VoucherLine;
 use App\Models\WebUserRole;
 use App\Services\Entries\Advances;
 use App\Services\Treasury\MonthlyRates;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 
@@ -172,4 +173,27 @@ it('opens the journal entry from the menu on a journal voucher, for those who ma
 
     $this->actingAs(saUser(RoleId::FinancialManager, 'Fadi'))->get('/entries/journal')->assertForbidden();
     $this->get('/operations/advances')->assertOk()->assertDontSeeHtml('data-test="start-give"');
+});
+
+it('empties a refused choice of files when giving and settling, so the next good file is taken', function () {
+    $ann = saUser(RoleId::Accountant, 'Ann');
+    $page = saGive($ann);
+
+    foreach (['give' => fn () => $page->call('startGive'), 'settle' => fn () => $page->call('startSettle', app(Advances::class)->open()[0]['key'])] as $action => $open) {
+        $open();
+        $page->set('attachments', [UploadedFile::fake()->create('script.exe', 10)])
+            ->call($action)
+            ->assertHasErrors('attachments.0')
+            ->assertSet('attachments', [])
+            ->assertSee(__('ledger.builder.files_type'))
+            ->set('attachments', array_map(fn (int $n): UploadedFile => UploadedFile::fake()->create("bill-{$n}.pdf", 10, 'application/pdf'), range(1, 11)))
+            ->call($action)
+            ->assertHasErrors('attachments')
+            ->assertSet('attachments', [])
+            ->assertSee(__('ledger.builder.files_count'))
+            ->set('attachments', [UploadedFile::fake()->create('receipt.jpg', 50, 'image/jpeg')])
+            ->call($action)
+            ->assertHasNoErrors()
+            ->assertCount('attachments', 1);
+    }
 });

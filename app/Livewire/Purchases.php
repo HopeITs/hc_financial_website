@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Enums\ScreenAction;
 use App\Livewire\Concerns\SignsPapers;
+use App\Livewire\Concerns\ValidatesChosenFiles;
 use App\Models\GlBudgetLine;
 use App\Models\GlProject;
 use App\Models\Purchase;
@@ -36,6 +37,7 @@ use Livewire\WithFileUploads;
 class Purchases extends Component
 {
     use SignsPapers;
+    use ValidatesChosenFiles;
     use WithFileUploads;
 
     public const SCAN_RULES = ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'];
@@ -303,7 +305,7 @@ class Purchases extends Component
     {
         $this->clearFeedback();
         abort_unless($this->mayPay(), 403);
-        $this->validate($attachments->rules('payFiles'), $attachments->messages('payFiles'));
+        $this->validateChosenFiles('payFiles', $attachments->rules('payFiles'), $attachments->messages('payFiles'));
 
         try {
             $voucher = $payments->pay($this->user(), $this->current() ?? abort(404), $this->pay, $this->payFiles);

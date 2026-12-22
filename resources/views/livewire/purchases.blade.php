@@ -437,6 +437,8 @@
                                 <div class="sm:col-span-2">
                                     <label class="text-sm font-medium" for="pay-files">{{ __('purchases.pay_files') }}</label>
                                     <input id="pay-files" type="file" multiple wire:model="payFiles" accept=".pdf,.jpg,.jpeg,.png" class="block text-sm">
+                                    @error('payFiles')<p class="text-sm text-status-critical" role="alert">{{ $message }}</p>@enderror
+                                    @error('payFiles.*')<p class="text-sm text-status-critical" role="alert">{{ $message }}</p>@enderror
                                 </div>
                                 <div class="sm:col-span-2 lg:col-span-4">
                                     <x-ui.button tone="primary" icon="banknotes" wire:click="payFile" data-test="pay">{{ __('purchases.pay', ['amount' => $orderTotal, 'currency' => $current->currency]) }}</x-ui.button>
