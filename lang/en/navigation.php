@@ -16,6 +16,7 @@ return [
 
     'screens' => [
         'revenues' => 'Project revenues',
+        'filecenter' => 'File center',
         'assets' => 'Warehouses and fixed assets',
         'inbox' => 'Waiting for my approval',
         'reports' => 'All reports',
@@ -73,6 +74,7 @@ return [
 
     'descriptions' => [
         'revenues' => 'Sales, subscriptions, internet and paid courses: a day\'s takings and the price lists',
+        'filecenter' => 'Every file and paper in one place, by operation, to download one by one or all together',
         'assets' => 'The asset register, receiving and handing over, counts, depreciation, write-offs and sales',
         'inbox' => 'Vouchers, requests, purchase orders, payrolls and payment orders waiting for you, approved with one click',
         'reports' => 'Every report in one page: financial statements, projects and follow-up',

@@ -39,6 +39,8 @@ $microHome = ['microhome'];
 $operations = 'operations';
 // Everything waiting for one's approval in one place (2026-11-25), for those who approve.
 $inbox = 'inbox';
+// The file center (2026-12-22): each kind of paper in it shows only to those who see its own screen.
+$files = 'filecenter';
 
 return [
 
@@ -50,7 +52,7 @@ return [
         RoleId::HeadOffice->value => $screens(['home', 'requests', 'project-money', 'multiatt', 'bonds', ...$everyScreen], $all),
 
         RoleId::FinancialManager->value => array_merge(
-            $screens(['home', 'chart', 'project-money', ...$treasury, ...$reports, 'salaries', 'users', 'auditlog', 'opening', 'single', 'receipt', 'advance', 'multi', 'payments', 'recurring', 'revenues', $operations, $inbox, ...$microHome], $view),
+            $screens(['home', 'chart', 'project-money', ...$treasury, ...$reports, 'salaries', 'users', 'auditlog', 'opening', 'single', 'receipt', 'advance', 'multi', 'payments', 'recurring', 'revenues', $operations, $inbox, $files, ...$microHome], $view),
             $screens(['vouchers', 'approval', 'requests'], ['view', 'approve']),
             // The Financial Manager approves the daily rates, and a rate they type themselves is approved at once.
             $screens(['alloc'], ['view', 'create', 'approve']),
@@ -78,7 +80,7 @@ return [
         ),
 
         RoleId::Accountant->value => array_merge(
-            $screens(['home', 'project-money', ...$reports, 'currency', 'donors', 'requests', $operations, ...$microHome], $view),
+            $screens(['home', 'project-money', ...$reports, 'currency', 'donors', 'requests', $operations, $files, ...$microHome], $view),
             // `tills` is the daily cash count, `treasury` the liquidity position with the month's revaluation.
             $screens(['chart', ...$entries, 'alloc', 'transfers', 'tills', 'treasury', 'salaries', 'payroll', 'contracts'], $prepare),
             // Role review of 2026-11-26: the accountant prepares the opening balances and counts the month's end; the
@@ -96,7 +98,7 @@ return [
 
         RoleId::ProjectManager->value => array_merge(
             // A project manager sees their projects' fixed assets and hands them over, returns and counts them (2026-11-28).
-            $screens(['home', 'rexp', 'advances', 'loans', 'donors', 'contracts', $operations, ...$microHome], $view),
+            $screens(['home', 'rexp', 'advances', 'loans', 'donors', 'contracts', $operations, $files, ...$microHome], $view),
             $screens(['assets'], ['view', 'create']),
             // The project manager prepares the micro-project files and their payment orders.
             $screens(['requests', 'microfiles', 'purchases'], $prepare),
@@ -114,12 +116,12 @@ return [
         RoleId::Donor->value => $screens(['home'], $view),
 
         RoleId::GeneralManager->value => array_merge(
-            $screens(['home', 'chart', 'project-money', ...$treasury, ...$reports, 'donors', 'assets', $operations, $inbox, ...$microHome], $view),
+            $screens(['home', 'chart', 'project-money', ...$treasury, ...$reports, 'donors', 'assets', $operations, $inbox, $files, ...$microHome], $view),
             $screens(['requests', 'vouchers', 'approval', 'contracts', 'microfiles', 'purchases'], ['view', 'approve']),
         ),
 
         RoleId::ProgramManager->value => array_merge(
-            $screens(['home', 'project-money', 'donors', 'contracts', $operations, $inbox, ...$microHome], $view),
+            $screens(['home', 'project-money', 'donors', 'contracts', $operations, $inbox, $files, ...$microHome], $view),
             // One purchasing flow (2026-12-11): the Program Manager approves a centre's purchase order first, as a
             // micro-project file; then the Financial Manager, and the General Manager above 2,000 USD.
             $screens(['requests', 'microfiles', 'purchases'], ['view', 'approve']),
